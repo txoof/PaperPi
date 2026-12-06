@@ -17,8 +17,9 @@ Between releases, `main` keeps the version of the last release; the next release
 
 ## Steps
 
-1. **Set the new version** in a pull request: change `version` in `pyproject.toml` and run `uv lock` (the lock file holds the version too). It is reviewed and merged like any other pull request.
-2. **Tag the merge commit** and send the tag to GitHub:
+1. **Try `main` on a Pi**: the [Pi check](dependency-updates.md#the-pi-check), for `main`: skip `gh pr checkout` and install with `--ref main`. CI never runs on a Pi, so this is the only test of the updates merged since the last release on the hardware users have.
+2. **Set the new version** in a pull request: change `version` in `pyproject.toml` and run `uv lock` (the lock file holds the version too). It is reviewed and merged like any other pull request.
+3. **Tag the merge commit** and send the tag to GitHub:
 
     ```bash
     git fetch origin
@@ -26,7 +27,7 @@ Between releases, `main` keeps the version of the last release; the next release
     git push origin v2.0.0
     ```
 
-3. **GitHub makes the release.** The workflow `.github/workflows/release.yml` checks that the tag is on `main` and matches the version in `pyproject.toml`, then makes the release on GitHub, with notes that list the pull requests merged since the last release. A version with a letter becomes a "pre-release". The manual's [What's new](changelog.md) page links to these notes.
+4. **GitHub makes the release.** The workflow `.github/workflows/release.yml` checks that the tag is on `main` and matches the version in `pyproject.toml`, then makes the release on GitHub, with notes that list the pull requests merged since the last release. A version with a letter becomes a "pre-release". The manual's [What's new](changelog.md) page links to these notes.
 
 ## If the check fails
 
