@@ -8,19 +8,44 @@ This plugin typically remains dormant and invisible on PaperPi until music start
 
 ## What you need
 
-Either one of these players, running on the same Pi as PaperPi. Both turn the Pi into a Spotify speaker: in the Spotify app, pick the Pi as the speaker.
+One Spotify player running on the same Pi as PaperPi. A player turns the Pi into a Spotify speaker: in the Spotify app, you pick the Pi as the speaker. The plugin works with two players:
 
-- **go-librespot** with its **API server** switched on. The API server is the part that tells other programs what is playing. Switch it on in go-librespot's `config.yml`, then restart go-librespot:
+- **Spotify Soloist** (`soloist`): Spotify's own player for devices like the Pi. Use this one for a new setup.
+- **go-librespot**: a player written by volunteers, not by Spotify. It still works for many people, but it has limits (see below).
+
+Both players only answer programs on the same Pi, so PaperPi and the player must run on the same Pi. Run only one Spotify player on a Pi; with two, the Spotify app shows the Pi twice.
+
+### go-librespot has limits
+
+go-librespot logs in to Spotify in a way that Spotify does not support and is slowly shutting down. Some accounts, often new ones, can't log in through go-librespot at all, and others may stop working later. Spotify does not say which accounts are affected. If go-librespot doesn't show up in the Spotify app, or plays nothing, use Spotify Soloist instead.
+
+### Set up Spotify Soloist
+
+Soloist is a program from Spotify. It is not part of PaperPi, and Spotify does not allow sharing its program file, so each Pi downloads its own copy from Spotify. [soloist-autoupdate](https://github.com/txoof/soloist-autoupdate) installs soloist on a Pi and keeps it up to date (a soloist program stops working about 90 days after it was made).
+
+1. **Get an API key.** An API key is a password that lets soloist use your Spotify account. You need a Spotify **Premium** account to make one. Log in at <https://developer.spotify.com/dashboard/soloist>, accept the terms if asked, and click **Generate**. Keep the key private, like a password.
+2. **Install soloist.** Log in to the Pi (with SSH, as the user who will listen to the music, not as root) and run:
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/txoof/soloist-autoupdate/main/install.sh | bash
+    ```
+
+    It asks for the name to show in the Spotify app (default: the Pi's name followed by "Spotify") and for your API key.
+3. **Check it plays.** In the Spotify app, pick that name as the speaker and play a song.
+
+soloist-autoupdate starts soloist with its **WebSocket** on `127.0.0.1:9878`. A WebSocket is a connection over which a program can ask soloist what is playing; this plugin uses it. It has no password, so keep the address `127.0.0.1`: then only programs on this Pi can reach it. The [soloist-autoupdate README](https://github.com/txoof/soloist-autoupdate#readme) explains updates, sound settings and how to remove it.
+
+Started soloist yourself, without soloist-autoupdate? Then give it `-w 127.0.0.1:9878`, so the WebSocket is switched on.
+
+### Set up go-librespot
+
+Switch on go-librespot's **API server**: the part that tells other programs what is playing. Add this to go-librespot's `config.yml`, then restart go-librespot:
 
 ```yaml
 server:
   enabled: true
   port: 24879
 ```
-
-- **Spotify Soloist** (`soloist`) with its **WebSocket** switched on. A WebSocket is a connection over which a program can ask soloist what is playing. Start soloist with `-w 127.0.0.1:9878`. Keep the address `127.0.0.1`, so only programs on this Pi can reach it. Soloist needs its own API key from Spotify; you set that up outside PaperPi, following soloist's own instructions.
-
-Note: both players only answer programs on the same Pi, so PaperPi and the player must run on the same Pi.
 
 ## Set it up
 
