@@ -26,7 +26,7 @@ Note: both players only answer programs on the same Pi, so PaperPi and the playe
 
 1. In the PaperPi web interface, open the **Plugin Library** and add **Spotify**.
 2. On its settings page, press **Find Spotify player**. The plugin looks for go-librespot's `config.yml` and for a running soloist on this Pi, and shows each player's name, its port, and whether it answers now.
-3. Press **Use** next to your player. That fills in the `player` and `port` settings.
+3. Press **Use** next to your player. That fills in the `player` and `port` settings. When you switch to soloist by hand, leave `port` empty: an old `port = 24879` is go-librespot's port, not soloist's.
 4. Save, and play a song from the Spotify app.
 
 Note: if go-librespot's API server is switched off, **Find Spotify player** says what to change in `config.yml`. For soloist it says when it was started without `-w`.
@@ -57,7 +57,7 @@ Long titles are drawn smaller; text that still doesn't fit ends with "…". Titl
 
 ## Covers
 
-Each album cover is downloaded once and kept in the plugin's storage folder (at most 2 MB, JPEG or PNG; on a nearly full disk it is not kept), so a song played again doesn't download it again. When Spotify offers it, the plugin asks for the large 2000 px picture. If that fails, it uses the size the player gave. A song without a cover shows a plain picture of a record.
+Each album cover is downloaded once and kept in the plugin's storage folder (at most 2 MB, JPEG or PNG; on a nearly full disk it is not kept), so a song played again doesn't download it again. When Spotify offers it, the plugin asks for the large 2000 px picture. If that fails, it uses the size the player gave. Covers saved before this was added stay at the size they were saved at, until they are removed from the plugin's storage folder. A song without a cover shows a plain picture of a record.
 
 ## When something is wrong
 

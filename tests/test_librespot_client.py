@@ -11,6 +11,7 @@ from PIL import Image
 
 import paperpi.plugins.librespot_client as spotify
 from paperpi import webrequest
+from paperpi.config import parse
 from paperpi.helper import Query, clean
 from paperpi.plugin import Context, HelperProblem, State
 from paperpi.plugins.librespot_client import (
@@ -595,9 +596,13 @@ def test_find_with_only_soloist(tmp_path, monkeypatch):
 
 
 def test_an_old_block_with_only_a_port_still_means_go_librespot():
-    old = Settings(**{"port": 24879, "idle_timeout": 30})
-    assert old.player == "go-librespot"
-    assert old.port == 24879
+    config = parse(
+        'config_version = 1\n[display]\ntype = "virtual"\nwidth = 800\nheight = 480\n'
+        '[[plugin]]\nid = "Spotify"\ntype = "librespot_client"\nport = 24879\n'
+        "idle_timeout = 30\n"
+    )
+    old = config.plugin("Spotify").settings
+    assert (old.player, old.port, old.idle_timeout) == ("go-librespot", 24879, 30)
     assert Settings().port is None
     assert PORTS == {"go-librespot": 24879, "soloist": 9878}
 
@@ -609,3 +614,61 @@ def test_the_usual_port_of_the_player_is_used_when_port_is_empty(tmp_path, monke
     connect = soloist([AUTH, playback("idle")])
     fetch(soloist_context(tmp_path), connect=connect)
     assert connect.sockets[0][0] == "ws://localhost:9878/"
+
+
+def test_a_slow_big_cover_does_not_lead_to_a_second_download(tmp_path, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(spotify.time, "monotonic", lambda: now[0])
+    urls = []
+
+    def slow(url, **options):
+        urls.append((url, options["total"]))
+        now[0] += options["total"]  # the request used all its time
+        raise webrequest.WebError("i.scdn.co did not answer in time")
+
+    monkeypatch.setattr(spotify.webrequest, "get", slow)
+    assert spotify.cover_for(SCDN, context(tmp_path)) is None
+    assert urls == [(SCDN_BIG, spotify.COVER_BUDGET)]
+
+
+def test_a_nearly_full_disk_downloads_the_given_size(tmp_path, monkeypatch):
+    covers = FakeCovers(monkeypatch, {SCDN_BIG: jpeg(80), SCDN: jpeg(40)})
+    assert spotify.cover_for(SCDN, context(tmp_path, low_disk=True)) == jpeg(40)
+    assert covers.urls == [SCDN]
+
+
+def test_soloist_that_only_sends_other_messages_times_out(tmp_path, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(spotify.time, "monotonic", lambda: now[0])
+
+    class Chatty(FakeSocket):
+        def recv(self, timeout=None):
+            now[0] += 2
+            return json.dumps({"type": "volume_changed"})
+
+    def connect(url, **options):
+        assert options["close_timeout"] <= 1
+        return Chatty([])
+
+    with pytest.raises(spotify.PlayerError, match="no answer to get_state"):
+        fetch(soloist_context(tmp_path), connect=connect)
+
+
+def test_soloist_message_nested_too_deep_is_skipped(tmp_path):
+    deep = "[" * 100_000
+    with pytest.raises(spotify.PlayerError, match="soloist does not answer"):
+        fetch(soloist_context(tmp_path), connect=soloist([deep]))
+
+
+def test_soloist_every_network_address_is_offered_with_a_warning():
+    for host in ("0.0.0.0", "[::]"):
+        choice = soloist_choice({"name": "", "ws": f"{host}:9878"}, lambda port: True)
+        assert choice["fill"] == {"player": "soloist", "port": 9878}
+        assert "WS_ADDR to 127.0.0.1" in choice["show"]["Warning"]
+    local = soloist_choice({"name": "", "ws": "127.0.0.1:9878"}, lambda port: True)
+    assert "Warning" not in local["show"]
+
+
+def test_running_soloists_reads_attached_options_and_skips_the_key(tmp_path):
+    write_cmdline(tmp_path, 1, "soloist", "-k", "-wSECRET", "-nDen", "-w127.0.0.1:9878")
+    assert running_soloists(tmp_path) == [{"name": "Den", "ws": "127.0.0.1:9878"}]

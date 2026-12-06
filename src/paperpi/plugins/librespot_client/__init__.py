@@ -50,6 +50,8 @@ MAX_SIDE = 3000
 #: It is not documented, so the address Spotify gave is the fallback.
 SCDN_COVER = re.compile(r"^(https://i\.scdn\.co/image/ab67616d)[0-9a-f]{8}([0-9a-f]+)$")
 SCDN_BIG = "000082c1"
+#: Seconds for all the cover downloads of one update (an update may take 60 s).
+COVER_BUDGET = 25
 #: Seconds to open the WebSocket, and to wait for soloist's state.
 SOLOIST_OPEN = 5
 SOLOIST_WAIT = 5
@@ -186,7 +188,10 @@ def read_soloist(port: int, connect: Callable | None = None) -> Reading | None:
     deadline = time.monotonic() + SOLOIST_WAIT
     try:
         with (connect or real_connect)(
-            f"ws://{HOST}:{port}/", open_timeout=SOLOIST_OPEN, max_size=SOLOIST_MAX_BYTES
+            f"ws://{HOST}:{port}/",
+            open_timeout=SOLOIST_OPEN,
+            close_timeout=1,
+            max_size=SOLOIST_MAX_BYTES,
         ) as socket:
             socket.send(json.dumps({"type": "command", "command": "get_state"}))
             while True:
@@ -195,7 +200,7 @@ def read_soloist(port: int, connect: Callable | None = None) -> Reading | None:
                     raise TimeoutError("no answer to get_state")
                 try:
                     message = json.loads(socket.recv(timeout=left))
-                except ValueError:
+                except (ValueError, RecursionError):  # not JSON, or nested too deep
                     continue
                 if not isinstance(message, dict):
                     continue
@@ -269,9 +274,17 @@ def cover_for(url, context: Context) -> bytes | None:
         image = b""
     if usable(image):
         return image
-    for address in _covers_to_try(url):
+    # Both downloads share one time budget, so a cover can't make the update too slow.
+    deadline = time.monotonic() + COVER_BUDGET
+    for address in _covers_to_try(url, context.low_disk):
+        left = deadline - time.monotonic()
+        if left < 2:
+            log.info("no time left to try the album cover %s", address)
+            return None
         try:
-            image = webrequest.get(address, max_bytes=COVER_BYTES).body
+            image = webrequest.get(
+                address, max_bytes=COVER_BYTES, total=left, connect_timeout=min(left, 10)
+            ).body
         except webrequest.WebError as error:
             log.info("can't download the album cover %s: %s", address, error)
             continue
@@ -288,10 +301,11 @@ def cover_for(url, context: Context) -> bytes | None:
     return image
 
 
-def _covers_to_try(url: str) -> list[str]:
+def _covers_to_try(url: str, low_disk: bool = False) -> list[str]:
     """The big (2000 px) version of a Spotify cover first, when there is one, then the address
-    as given."""
-    found = SCDN_COVER.match(url)
+    as given. Not the big one on a nearly full disk: nothing is kept, so it would be
+    downloaded again at every update."""
+    found = None if low_disk else SCDN_COVER.match(url)
     big = f"{found[1]}{SCDN_BIG}{found[2]}" if found else url
     return [big, url] if big != url else [url]
 
@@ -302,6 +316,7 @@ def usable(image: bytes) -> bool:
         with Image.open(io.BytesIO(image), formats=FORMATS) as picture:
             if max(picture.size) > MAX_SIDE:  # read from the header, before decoding
                 return False
+            picture.draft("RGB", (1000, 1000))  # JPEG: decode at a smaller size, faster
             picture.load()  # decodes it all, so a damaged file is found here, not in draw
         return True
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
@@ -408,7 +423,11 @@ def running_soloists(proc: Path = Path("/proc")) -> list[dict]:
             continue
         options: dict[str, str] = {}
         for number, word in enumerate(words[1:], 1):
+            if words[number - 1] in ("-k", "--key"):  # the secret: never looked at
+                continue
             flag, equals, value = word.partition("=")
+            if word.startswith(("-w", "-n")) and not word.startswith("--") and len(word) > 2:
+                flag, equals, value = word[:2], "=", word[2:].removeprefix("=")  # -w127.0.0.1:1
             if flag in ("-w", "--ws", "-n"):
                 if not equals and number + 1 < len(words):
                     value = words[number + 1]
@@ -431,6 +450,10 @@ def soloist_choice(running: dict, answers: Callable[[int], bool]) -> dict:
     if host not in LOCAL:
         show["Problem"] = f"its WebSocket listens only on {host}, not on {HOST}"
         return {"show": show}
+    if host in ("0.0.0.0", "::"):
+        show["Warning"] = (
+            "anyone on the network can reach soloist's WebSocket: set its WS_ADDR to 127.0.0.1"
+        )
     show["Answers now"] = "yes" if answers(port) else "no: is soloist running?"
     return {"show": show, "fill": {"player": "soloist", "port": port}}
 
@@ -441,7 +464,9 @@ def _answers_soloist(port: int) -> bool:
     from websockets.sync.client import connect
 
     try:
-        with connect(f"ws://{HOST}:{port}/", open_timeout=2, max_size=SOLOIST_MAX_BYTES):
+        with connect(
+            f"ws://{HOST}:{port}/", open_timeout=2, close_timeout=1, max_size=SOLOIST_MAX_BYTES
+        ):
             return True
     except (OSError, WebSocketException):
         return False
