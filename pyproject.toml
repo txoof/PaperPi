@@ -22,6 +22,7 @@ dependencies = [
     "segno>=1.6",
     "tomlkit>=0.13",
     "uvicorn>=0.30",
+    "websockets>=17.4",
 ]
 
 [project.scripts]
