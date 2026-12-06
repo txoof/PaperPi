@@ -57,7 +57,7 @@ Long titles are drawn smaller; text that still doesn't fit ends with "…". Titl
 
 ## Covers
 
-Each album cover is downloaded once and kept in the plugin's storage folder (at most 2 MB, JPEG or PNG; on a nearly full disk it is not kept), so a song played again doesn't download it again. When Spotify offers it, the plugin asks for the large 2000 px picture. If that fails, it uses the size the player gave. Covers saved before this was added stay at the size they were saved at, until they are removed from the plugin's storage folder. A song without a cover shows a plain picture of a record.
+Each album cover is downloaded once and kept in the plugin's storage folder (at most 5 MB, JPEG or PNG; on a nearly full disk it is not kept), so a song played again doesn't download it again. When Spotify offers it, the plugin asks for the large 2000 px picture. If that fails, it uses the size the player gave. Covers saved before this was added stay at the size they were saved at, until they are removed from the plugin's storage folder. A song without a cover shows a plain picture of a record.
 
 ## When something is wrong
 

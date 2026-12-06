@@ -43,7 +43,7 @@ PORTS = {"go-librespot": 24879, "soloist": 9878}
 #: Remembers when the song was paused, between updates (each update is a new process).
 PAUSED = "paused.json"
 COVER = ".cover"
-COVER_BYTES = 2_000_000
+COVER_BYTES = 5_000_000
 FORMATS = ("JPEG", "PNG")
 MAX_SIDE = 3000
 #: Spotify's cover addresses hold a size code after "ab67616d". This one is a 2000 px picture.
