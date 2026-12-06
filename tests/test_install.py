@@ -98,7 +98,10 @@ def test_systemd_accepts_the_service_file(tmp_path):
         ["systemd-analyze", "verify", str(unit)], capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr
-    assert done.stderr == ""
+    # systemd also warns about the machine's own unit files (GitHub's runners have some
+    # with settings newer systemd versions dropped); only warnings about ours count.
+    ours = [line for line in done.stderr.splitlines() if unit.name in line]
+    assert ours == [], done.stderr
 
 
 @pytest.mark.parametrize("script", [SCRIPT, INSTALL / "check-service"])
