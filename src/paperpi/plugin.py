@@ -369,9 +369,10 @@ class Context:
     settings: PluginSettings
     """The plugin's own settings, already checked."""
     width: int
-    """Width of the area to draw, in pixels. In v2.0 always the whole screen."""
+    """Width of the area to draw, in pixels. In v2.0 always the screen's width."""
     height: int
-    """Height of the area to draw, in pixels."""
+    """Height of the area to draw, in pixels: the screen's height, or a little less for the
+    picture that stays up in quiet time (see :mod:`paperpi.quiet_note`)."""
     mode: ScreenMode
     """What the screen can show: black and white, gray levels or colours."""
     storage: Path

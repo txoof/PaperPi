@@ -46,7 +46,10 @@ def test_the_settings_page_has_the_schedule_with_the_names_used_in_the_file():
     section = page.split("## The schedule: `[schedule]`")[1].split("## Settings every")[0]
     assert "Optional" in section
     keys = [row[0].strip("`") for row in rows(section)]
-    assert keys == ["from", "to", "plugin", "from", "to", "days", "plugins", "update_every"]
+    assert keys == [
+        *("from", "to", "plugin", "note"),
+        *("from", "to", "days", "plugins", "update_every"),
+    ]
 
 
 def test_a_settings_table_shows_defaults_required_and_choices():

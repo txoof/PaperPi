@@ -41,12 +41,28 @@ Windows and quiet time may cross midnight; a window's `days` are the days it sta
 **In quiet time:**
 
 - One picture is drawn when quiet time starts and stays up: the rotation plugin named by `plugin`, else the rotation plugin shown last. If the named plugin has no picture yet, it is drawn when it has one.
+- That picture says when quiet time ends; see [The line on the quiet picture](#the-line-on-the-quiet-picture).
 - Alerts come through. When an alert ends, the quiet picture is drawn again.
 - Interrupt plugins with `show_in_quiet_time` on also come through, after alerts: they take turns as usual and each new picture (e.g. the next song) is written. When none has anything to show, the quiet picture is drawn again. All other interrupts wait until quiet time ends.
 - Only plugins whose developer offers `show_in_quiet_time` have the setting (the music players do, with `true` as their default). It has no effect at level `rotation` or `alert`; the config check warns when it is set there, or for a plugin that doesn't offer it.
 - The full clean every `clean_every` seconds is not done; it is done at the first screen write after quiet time.
 
 **Show now** works at any time. When its extra turn ends, the quiet picture is drawn again; in a window the next plugin is shown, and with `update_every` it stays until the next change.
+
+### The line on the quiet picture
+
+With `note = "bottom"` (the value when it is left out) or `"top"` in `[schedule.quiet]`, the picture that stays up carries the line "Sleeping until 08:00", with the time quiet time really ends (a window may end it early), on the 24-hour clock. With `note = "off"` there is no line.
+
+- **Room for it:** the line has a strip of its own, a sixteenth of the screen's shorter side and at least 16 pixels high. The plugin draws in the rest of the screen, so nothing is covered.
+- **Which pictures:** only the quiet picture. Music, alerts and the built-in pictures (splash screen, fallback clock, `default`) don't have the line.
+- **Its own update:** the picture with the line is made by one update of its own and kept apart from the plugin's picture, so the line never appears outside quiet time. The update runs 60 seconds before quiet time when `plugin` names a plugin, else when quiet time starts, with the rotation plugin shown last (else the first one with a picture). The same plugin is kept for that quiet time. Two updates of one plugin never run at the same time.
+- **Until it is there:** the screen is kept as it is for at most 60 seconds, counted from the start of quiet time or of the update, whichever is later. After that, or after a failed update or one with nothing to show, the screen is chosen as without the line (after a failure, an older picture of the named plugin is not brought back), and the picture with the line replaces it when it arrives. A failed update is tried again at the plugin's `refresh`, with the usual [3 failures](#failures) rule.
+- **After an alert, music, Show now or Skip to next** the same picture comes back, without a new update.
+- **Refresh** makes it again and draws it in full. If that fails, the picture stays as it was.
+- **A config reload** that changes the plugin, `note`, the times of quiet time, or the size or colours of the screen makes it again.
+- **When its update fails,** the web interface shows the error with the plugin, and **Try again now** tries that update again.
+- **When quiet time ends,** turns go on with the plugin after the one in the quiet picture. The screen doesn't wait for a new picture then, so the line goes at once. Only when no plugin has anything to show and `fallback_clock` is off does the screen stay as it is, with the line.
+- **Colours:** the strip is always black with white text.
 
 A schedule also limits which plugins update; see [Updates with a schedule](#updates-with-a-schedule).
 
@@ -68,14 +84,14 @@ With a `[schedule]`, a plugin updates only when its picture could be shown.
 | --------------------------------------- | ------------------------------------------------------------------- |
 | normal time, or a window without `update_every` | the plugins that take turns then, each at its own `refresh`  |
 | a window with `update_every`            | the next plugin, once, 60 seconds before the screen changes         |
-| quiet time                              | the plugin named by `plugin`, once, 60 seconds before quiet time starts |
+| quiet time                              | the quiet picture, once (see [The line on the quiet picture](#the-line-on-the-quiet-picture)); with `note = "off"`, the plugin named by `plugin`, once, 60 seconds before quiet time starts |
 | the 60 seconds before normal time or a window starts | the plugins needed first                               |
 | always                                  | alert plugins, and interrupt plugins that may be shown at that time |
 
 - **Once at start,** and after its settings changed, every plugin updates, also one that isn't needed. So the web interface has its picture, and errors are seen.
 - **A picture that is still fresh** (its next update is due after the screen change) is not fetched again.
-- **A plugin without a picture** (it failed or had nothing to show) doesn't count as the next one: the one after it is updated too. When no plugin that takes turns has a picture, all of them update at their own `refresh`. So does the named quiet plugin while it has none.
-- **The screen waits for a new picture** where the schedule keeps it until a later change: in a window with `update_every`, and for the first picture of quiet time. This happens when that picture's next update is due or running and its last one is more than 2 minutes old, for example when music ends in the middle of a turn, or after **Skip to next**. It waits at most 60 seconds: then the old picture is shown, and the new one is drawn when it is ready. A quiet picture that was on the screen already comes back as it was. At all other times the old picture is shown at once and replaced when the update is done.
+- **A plugin without a picture** (it failed or had nothing to show) doesn't count as the next one: the one after it is updated too. When no plugin that takes turns has a picture, all of them update at their own `refresh`. With `note = "off"`, so does the named quiet plugin while it has none.
+- **The screen waits for a new picture** where the schedule keeps it until a later change: in a window with `update_every`, and, with `note = "off"`, for the first picture of quiet time (for the picture with the line, see [above](#the-line-on-the-quiet-picture)). This happens when that picture's next update is due or running and its last one is more than 2 minutes old, for example when music ends in the middle of a turn, or after **Skip to next**. It waits at most 60 seconds: then the old picture is shown, and the new one is drawn when it is ready. A quiet picture that was on the screen already comes back as it was. At all other times the old picture is shown at once and replaced when the update is done.
 - **Failures of plugins that aren't needed now** don't count for the `default` plugin, because they are not tried again until they are needed.
 - **Interrupt plugins that wait for the end of quiet time** are not checked in quiet time, and what they had before is forgotten. An old song does not appear when quiet time ends.
 - **Show now, Refresh and Try again now** update their plugin also when the schedule doesn't need it.
@@ -152,7 +168,9 @@ Note: **Show now** on a plugin without a picture (paused after failures, or its 
 
 - `src/paperpi/scheduler.py`: the scheduler. One loop makes every decision, in one thread; finished updates, screen writes, reloads and the controls reach it as messages in one queue.
 - `src/paperpi/schedule.py`: the `[schedule]` settings, and which window or quiet time applies at a moment.
+- `src/paperpi/quiet_note.py`: the line on the quiet picture and the height of its strip.
 - `src/paperpi/limits.py`: the numbers above that have no setting.
 - `src/paperpi/plugin.py`: the scheduling settings of a `[[plugin]]` block.
 - `tests/test_schedule.py`: the tests of the schedule.
+- `tests/test_quiet_note.py`: the tests of the line on each kind of screen.
 - `tests/test_scheduler.py`: the tests, which use a pretend clock so hours of switching are checked in seconds. The [`debugging`](../plugins/debugging.md) plugin can crash, hang and switch states on purpose.

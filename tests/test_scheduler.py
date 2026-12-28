@@ -75,13 +75,18 @@ class Labels:
     def __init__(self):
         self.shades = {}
 
-    def image(self, label):
+    def image(self, label, size=SIZE):
         shade = self.shades.setdefault(label, len(self.shades) + 1)
-        return Image.new("L", SIZE, shade)
+        return Image.new("L", size, shade)
 
     def label(self, image):
-        shade = image.getpixel((0, 0))
-        return next(label for label, s in self.shades.items() if s == shade)
+        """A picture with the strip of quiet time gets "*" (at the bottom), "^" (at the top)
+        or "<" (at the left, on a turned screen). The strip is black; no label is."""
+        top, bottom = image.getpixel((0, 0)), image.getpixel((0, image.height - 1))
+        shade, mark = (bottom, "^") if top == 0 else (top, "*" if bottom == 0 else "")
+        if shade == 0:
+            shade, mark = image.getpixel((image.width - 1, 0)), "<"
+        return next(label for label, s in self.shades.items() if s == shade) + mark
 
 
 class FakeUpdates:
@@ -110,9 +115,10 @@ class FakeUpdates:
             raise PluginFailed(plugin_type, "fake failure")
         if outcome == "nothing":
             return UpdateResult(State.NOTHING, None, 1.0)
+        image = self.labels.image(outcome, (context.width, context.height))
         if outcome.startswith("alert:"):  # the plugin reports the state "alert"
-            return UpdateResult(State.ALERT, self.labels.image(outcome), 1.0)
-        return UpdateResult(State.READY, self.labels.image(outcome), 1.0)
+            return UpdateResult(State.ALERT, image, 1.0)
+        return UpdateResult(State.READY, image, 1.0)
 
     def times(self, name):
         return [t for t, n in self.calls if n == name]
@@ -879,6 +885,17 @@ def test_reload_during_an_update_waits_for_it(tmp_path):
     assert sim.updates.times("a") == [10, 20]
 
 
+def test_refresh_also_waits_for_the_update_of_before_a_reload(tmp_path):
+    sim = Sim(tmp_path, rotation("a", refresh=100))
+    sim.clock.duration = lambda context: 10.0
+    sim.run(until=111)  # a is on screen, and its second update started at 110
+    sim.next_config = make_config(rotation("a", refresh=100) + '\ntext = "new"')
+    sim.at(112, sim.scheduler.reload)
+    sim.at(113, sim.scheduler.refresh)
+    sim.run(until=140)
+    assert sim.updates.times("a") == [10, 120, 130]
+
+
 def test_reload_keeps_a_dismissed_alert_dismissed(tmp_path):
     sim = Sim(tmp_path, rotation("a", display_time=10_000), alert("x"))
     sim.plan(x=between(50, 10_000, "X"))
@@ -997,7 +1014,7 @@ def test_rotation_on_reload_draws_every_plugin_again(tmp_path):
     assert sim.updates.times("a") == [1, 11] and sim.updates.times("b") == [1, 11]
     assert sim.updates.contexts[-1].width == SIZE[1]
     assert sim.writes == [(1, "A"), (11, "A"), (101, "B")]
-    assert sim.screen.sizes[1:] == [(SIZE[1], SIZE[0])] * 2  # the fake draws 40x30: turned
+    assert sim.screen.sizes[1:] == [SIZE] * 2  # drawn at 30x40, then turned
     assert sim.screen.fast == [False, False, False]
 
 
@@ -1242,7 +1259,7 @@ def test_check_at_start_that_fails_keeps_running(tmp_path, caplog):
 def test_rotated_screen_gets_a_turned_picture(tmp_path):
     sim = Sim(tmp_path, rotation("a"), display="rotation = 90")
     sim.run(until=10)
-    assert sim.screen.sizes == [(SIZE[1], SIZE[0])]
+    assert sim.screen.sizes == [SIZE]  # drawn at 30x40, then turned
 
 
 def test_very_long_waits_are_cut_short():
