@@ -417,6 +417,11 @@ def _plugin_list(text: str, source: str = "config") -> PluginList:
     return PluginList(rows, file_problems)
 
 
+def listed(text: str) -> PluginList:
+    """The plugin blocks of the config file ``text``."""
+    return _plugin_list(text)
+
+
 def _plugin_block(text: str, index: int, plugin_id: str) -> tuple[Plugin, dict[str, Any]]:
     raw = config_file.plugin_blocks(config_file.load(text))
     if not 0 <= index < len(raw) or config_file.id_of(raw[index]) != plugin_id:

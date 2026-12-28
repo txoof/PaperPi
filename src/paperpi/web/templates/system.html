@@ -29,8 +29,11 @@
   <b>Save and apply</b>. Each part says when a change takes effect: <span class="when">at
   once</span> or <span class="when next">at the next start</span>.</p>
 {% if problem %}<p class="problem">{{ problem|sentence }}</p>{% endif %}
-{% if done %}<p class="saved" role="status">{{ done }}
-  {%- if hand_edits %} Your hand edits to the config file were applied too.{% endif %}</p>{% endif %}
+{% set saved_note %}{% if done %}<p class="saved" role="status">{{ done }}
+  {%- if hand_edits %} Your hand edits to the config file were applied too.{% endif %}</p>{% endif %}{% endset %}
+{#- After Change schedule the page opens at that section, so its message is there. -#}
+{% set at_schedule = readable and request.query_params.get("done") == "schedule" %}
+{% if not at_schedule %}{{ saved_note }}{% endif %}
 {% if new_screen %}
 <div class="waiting" id="waiting">
   <p><b>Saved, waiting for a restart:</b> the new screen is {{ describe(new_screen) }}.
@@ -182,6 +185,26 @@
         {% endfor %}
       </div></div>
     </div>
+  </div>
+</section>
+
+{#- Inside the form above and below: nothing to fill in here, only a link to the page. -#}
+<section class="sec" id="schedule">
+  <div class="sec-head"><h2>Schedule</h2><span class="when">at once</span></div>
+  <div class="sec-body">
+    {% if at_schedule %}{{ saved_note }}{% endif %}
+    {% if schedule.broken %}
+    <p class="problem">The schedule can't be shown: the config file has an error.
+      <a href="/warnings">See Warnings</a></p>
+    {% else %}
+    {% if not schedule.week %}
+    <p>Your plugins take turns all day.</p>
+    {% else %}
+    <p><b>{{ schedule.now }}</b></p>
+    {% include "_week.html" %}
+    {% endif %}
+    <div class="buttons"><a class="button" href="/system/schedule">Change schedule…</a></div>
+    {% endif %}
   </div>
 </section>
 
