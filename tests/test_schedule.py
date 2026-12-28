@@ -243,9 +243,10 @@ def test_an_interrupt_without_the_setting_waits_for_the_end_of_quiet_time(tmp_pa
 @pytest.mark.parametrize(
     ("part", "back"),
     [
-        (quiet("10:05", "12:00"), "C"),  # the rotation plugin shown last
-        (quiet("10:05", "12:00", "a"), "A"),
-        (window("10:05", "12:00", '["a", "c"]', update_every=HOUR), "C"),  # the next one
+        (quiet("10:05", "12:00"), (1100, "C")),  # the rotation plugin shown last
+        (quiet("10:05", "12:00", "a"), (1100, "A")),
+        # The next one; its picture is old, so it is updated first (1 s).
+        (window("10:05", "12:00", '["a", "c"]', update_every=HOUR), (1101, "C")),
     ],
 )
 def test_after_show_now_the_schedule_goes_on(tmp_path, part, back):
@@ -253,7 +254,7 @@ def test_after_show_now_the_schedule_goes_on(tmp_path, part, back):
     sim = sim_with(tmp_path, *blocks, schedule=part)
     sim.at(1000, sim.scheduler.show_now, "b")
     sim.run(until=HOUR + 299)
-    assert [(t, x) for t, x in sim.writes if t >= 900] == [(1000, "B"), (1100, back)]
+    assert [(t, x) for t, x in sim.writes if t >= 900] == [(1000, "B"), back]
 
 
 def test_a_failing_quiet_plugin_does_not_change_the_screen(tmp_path):
@@ -555,3 +556,242 @@ def test_the_summary_says_what_rests(tmp_path):
     assert summary.quiet_until is None
     assert (summary.next, summary.next_at) == ("a", datetime(2026, 10, 5, 11, 5))
     assert {p.id: p.status for p in summary.plugins}["b"] == "resting"
+
+
+# With a schedule, a plugin is updated only when its picture could be shown. 10:10 is second
+# 600, and an update takes 1 s, so one for a change at second t ends at t - 59.
+
+
+def stamp(name):
+    """A plan: a picture that tells when it was made."""
+    return lambda t: f"{name}{t:.0f}"
+
+
+def fetched(sim, name, start, end=10**9):
+    return [t for t in sim.updates.times(name) if start <= t < end]
+
+
+def abc(tmp_path, schedule, *more, names="abc"):
+    sim = sim_with(tmp_path, *[rotation(n) for n in names], *more, schedule=schedule)
+    sim.plan(**{n: stamp(n) for n in names})
+    return sim
+
+
+def test_a_window_without_update_every_updates_only_its_plugins(tmp_path):
+    sim = abc(tmp_path, window("10:10", "11:00", '["b", "a"]'))
+    sim.run(until=HOUR + 100)
+    assert fetched(sim, "c", 100, 600)  # normal time: all
+    # Before normal time starts, then on its own timer (30 s).
+    assert fetched(sim, "c", 600, HOUR) == [HOUR - 59, HOUR - 28]
+    assert len(fetched(sim, "a", 600, HOUR)) > 90 and len(fetched(sim, "b", 600, HOUR)) > 90
+
+
+def test_an_hourly_window_updates_each_plugin_once_before_its_turn(tmp_path):
+    sim = abc(tmp_path, window("10:10", "16:00", update_every=HOUR))
+    sim.run(until=600 + 3 * HOUR - 100)
+    found = sorted((t, n) for n in "abc" for t in fetched(sim, n, 600))
+    assert [t for t, _ in found] == [600 + HOUR - 59, 600 + 2 * HOUR - 59]
+    assert found[0][1] != found[1][1]
+    assert [x for t, x in sim.writes if t >= 600][1:] == [f"{n}{t:.0f}" for t, n in found]
+
+
+@pytest.mark.parametrize("names", ["a", "ab"])
+def test_a_refresh_as_long_as_update_every_does_not_drift(tmp_path, names):
+    blocks = [rotation(n, refresh=600) for n in names]
+    sim = sim_with(tmp_path, *blocks, schedule=window("10:10", "20:00", update_every=600))
+    sim.run(until=8 * HOUR)
+    found = sorted(t for n in names for t in fetched(sim, n, 601))
+    assert found == list(range(1141, 8 * HOUR, 600))
+
+
+def test_the_shortest_update_every_with_slow_screen_writes(tmp_path):
+    sim = abc(tmp_path, window("10:10", "11:00", update_every=60), names="ab")
+    sim.screen.write_seconds = 30
+    sim.run(until=1000)
+    late = [(t, label) for t, label in sim.writes if t >= 620]
+    assert [t for t, _ in late] == [660, 720, 780, 840, 900, 960]
+    assert all(t - int(label[1:]) <= 60 for t, label in late)
+
+
+@pytest.mark.parametrize("outcome", ["fail", "nothing"])
+def test_when_the_next_plugin_has_nothing_the_following_one_is_updated(tmp_path, outcome):
+    sim = abc(tmp_path, window("10:10", "16:00", '["a", "b", "c"]', update_every=HOUR))
+    sim.plan(b=lambda t: outcome if t > 3000 else "B")
+    sim.run(until=600 + HOUR + 10)
+    assert fetched(sim, "c", 700, 600 + HOUR) == [600 + HOUR - 58]
+    assert sim.writes[-1] == (600 + HOUR, f"c{600 + HOUR - 58}")
+
+
+def test_the_screen_waits_for_a_slow_update(tmp_path):
+    sim = abc(tmp_path, window("10:10", "16:00", '["a", "b"]', update_every=HOUR))
+    sim.clock.duration = lambda x: 200 if sim.clock.t > 3000 else 1
+    sim.run(until=600 + HOUR + 500)
+    # A minute at most: then the old picture, and the new one when it is there.
+    late = [(t, x) for t, x in sim.writes if t > 700]
+    done = 600 + HOUR - 60 + 200
+    assert [t for t, _ in late] == [600 + HOUR + 60, done]
+    assert int(late[0][1][1:]) < 700 and late[1][1] == f"b{done}"
+
+
+@pytest.mark.parametrize("skip_at", [2000.1, 2239.313413746415, 2360.999999857473])
+def test_the_longest_wait_ends_at_any_fraction_of_a_second(tmp_path, skip_at):
+    sim = abc(tmp_path, window("10:10", "16:00", '["a", "b"]', update_every=HOUR))
+    sim.clock.duration = lambda x: 200 if sim.clock.t > 1000 else 1
+    sim.at(skip_at, sim.scheduler.skip)
+    waits = []
+    wait = sim.clock.wait
+    sim.clock.wait = lambda events, timeout: waits.append(sim.clock.t) or wait(events, timeout)
+    sim.run(until=3000)
+    assert max(waits.count(t) for t in waits) < 10
+    assert [t for t, _ in sim.writes if t > 1000] == [skip_at + 60, skip_at + 200]
+
+
+def test_an_update_longer_than_a_minute_does_not_miss_a_change(tmp_path):
+    schedule = window("10:10", "16:00", update_every=600)
+    sim = sim_with(tmp_path, rotation("a", refresh=600), schedule=schedule)
+    sim.plan(a=stamp("a"))
+    sim.clock.duration = lambda context: 70
+    sim.run(until=8000)
+    assert [t for t, _ in sim.writes if t > 1000] == list(range(1210, 8000, 600))
+
+
+def test_an_ended_alert_goes_within_a_minute_when_nothing_answers(tmp_path):
+    schedule = window("10:05", "16:00", update_every=HOUR)
+    sim = abc(tmp_path, schedule, alert("leak"), names="abcde")
+    old = {n: (lambda t, n=n: "fail" if t > 2000 else f"{n}{t:.0f}") for n in "abcde"}
+    sim.plan(leak=between(2000, 2500, "alert:leak"), **old)
+    slow = lambda c: 60 if c.storage.name in "abcde" and sim.clock.t > 1900 else 1  # noqa: E731
+    sim.clock.duration = slow
+    sim.run(until=3500)
+    ended = next(t for t in fetched(sim, "leak", 2500))
+    assert [t for t, _ in sim.writes if t > 2100] == [ended + 60]
+
+
+def test_unnamed_quiet_time_after_music_starts_with_a_new_picture(tmp_path):
+    before = window("10:10", "14:00", update_every=HOUR)
+    schedule = before + quiet("14:00", "16:00")
+    sim = abc(tmp_path, schedule, interrupt("m"), names="ab")
+    sim.plan(m=between(700, 4 * HOUR + 500, "SONG"))
+    sim.run(until=5 * HOUR)
+    assert sim.writes[-1][0] == 4 * HOUR + 1 and sim.writes[-1][1].endswith(str(4 * HOUR + 1))
+
+
+def test_an_old_failure_of_a_plugin_that_is_not_needed_does_not_count(tmp_path):
+    sim = abc(tmp_path, window("10:10", "16:00", '["a"]'), names="ac")
+    sim.plan(a="nothing", c=lambda t: "fail" if 550 < t < 610 else "C")
+    sim.updates.plans["built-in-clock"] = "clock"
+    sim.run(until=HOUR)
+    assert sim.shown[-1] == "clock"
+
+
+def test_a_plugin_that_is_not_needed_has_no_time_for_a_new_try(tmp_path):
+    sim = abc(tmp_path, window("10:10", "16:00", '["a"]'), names="ab")
+    sim.plan(b="fail")
+    sim.run(until=4 * HOUR)
+    found = sim.scheduler.summary.plugins[1]
+    assert found.status == "paused" and found.paused_until is None
+
+
+@pytest.mark.parametrize(
+    ("action", "writes"),
+    [
+        (None, [(2005, "SONG"), (2504, "b2504")]),  # music ends in the middle of a turn
+        ("skip", [(2001, "b2001")]),
+        # Show now: the old picture at once, then a new one; then the next plugin, new.
+        (
+            "show_now",
+            [(2000, "c1"), (2001, "c2001"), (2032, "c2032"), (2063, "c2063")]
+            + [(2094, "c2094"), (2101, "b2101")],
+        ),
+    ],
+)
+def test_a_new_picture_after_an_early_change_in_a_window(tmp_path, action, writes):
+    schedule = window("10:10", "16:00", '["a", "b", "c"]', update_every=HOUR)
+    sim = abc(tmp_path, schedule, interrupt("m"))
+    sim.plan(m=between(2000, 2500, "SONG") if action is None else "nothing")
+    if action == "skip":
+        sim.at(2000, sim.scheduler.skip)
+    elif action == "show_now":
+        sim.plan(c=lambda t: "c1" if t < 1000 else f"c{t:.0f}")
+        sim.at(2000, sim.scheduler.show_now, "c")
+    sim.run(until=3000)
+    assert [(t, x) for t, x in sim.writes if t > 700] == writes
+
+
+def quiet_after_a_window():
+    """Quiet time from second 1800, after a window that does not show "b"."""
+    before = window("10:10", "10:30", '["a"]', update_every=600)
+    return before + quiet("10:30", "14:00", "b")
+
+
+def test_the_quiet_plugin_is_updated_once_before_quiet_time(tmp_path):
+    sim = abc(tmp_path, quiet_after_a_window(), music(), names="ab")
+    sim.plan(m=between(3000, 3500, "SONG"))
+    sim.run(until=4 * HOUR + 10)
+    assert fetched(sim, "b", 700, 4 * HOUR - 60) == [1741]
+    assert fetched(sim, "a", 1800, 4 * HOUR - 60) == []
+    assert [x for t, x in sim.writes if 1800 <= t < 4 * HOUR] == ["b1741", "SONG", "b1741"]
+    # Before normal time, then on its own timer.
+    assert fetched(sim, "a", 4 * HOUR - 60, 4 * HOUR) == [4 * HOUR - 59, 4 * HOUR - 28]
+    assert len(fetched(sim, "m", 1800, 4 * HOUR)) > 100  # music that may be shown
+
+
+def test_music_until_after_quiet_time_started_gives_a_new_quiet_picture(tmp_path):
+    sim = abc(tmp_path, quiet_after_a_window(), music(), names="ab")
+    sim.plan(m=between(1500, 3000, "SONG"))
+    sim.run(until=HOUR)
+    [new] = fetched(sim, "b", 1800, HOUR)
+    assert new > 3000 and sim.writes[-1] == (new, f"b{new:.0f}")
+
+
+def test_unnamed_quiet_time_updates_nothing_but_alerts(tmp_path):
+    sim = abc(tmp_path, quiet("10:30", "14:00"), alert("leak"), names="ab")
+    sim.plan(leak="nothing")
+    sim.run(until=4 * HOUR - 100)
+    assert not fetched(sim, "a", 1800) and not fetched(sim, "b", 1800)
+    assert len(fetched(sim, "leak", 1800)) > 1000
+
+
+def test_a_failing_quiet_plugin_is_tried_until_it_has_a_picture(tmp_path):
+    sim = abc(tmp_path, quiet_after_a_window(), names="ab")
+    sim.plan(b=lambda t: "fail" if 1700 < t < 2000 else f"b{t:.0f}")
+    sim.run(until=3 * HOUR)
+    tries = fetched(sim, "b", 1700)
+    assert len(tries) == 4 and tries[:3] == [1741, 1772, 1803]  # then left out for a while
+    assert sim.writes[-1] == (tries[3], f"b{tries[3]:.0f}")
+
+
+def test_music_held_back_is_not_checked_and_no_old_song_appears(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), interrupt("m"), schedule=quiet("10:05", "12:00"))
+    sim.plan(m=between(200, 400, "SONG"))
+    sim.at(5000, lambda: status.extend(p.status for p in sim.scheduler.summary.plugins))
+    status = []
+    sim.run(until=2 * HOUR + 100)
+    assert status[1] == "resting"
+    assert fetched(sim, "m", 310, 2 * HOUR - 60) == []
+    assert fetched(sim, "m", 2 * HOUR - 60, 2 * HOUR)[0] == 2 * HOUR - 59
+    assert "SONG" not in [x for t, x in sim.writes if t >= 300]
+
+
+def test_each_plugin_is_updated_once_when_paperpi_starts_in_quiet_time(tmp_path):
+    schedule = quiet("09:00", "14:00")
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), interrupt("m"), schedule=schedule)
+    sim.run(until=HOUR)
+    assert [sim.updates.times(n) for n in "abm"] == [[1], [1], [1]]
+
+
+def test_in_quiet_time_reload_refresh_and_try_again_update_one_plugin(tmp_path):
+    schedule = quiet("09:00", "14:00")
+    blocks = (rotation("a"), rotation("b"), rotation("c"))
+    sim = sim_with(tmp_path, *blocks, schedule=schedule)
+    sim.plan(c="fail")
+    changed = (rotation("a"), rotation("b", refresh=40), rotation("c"))
+    sim.next_config = make_config(*changed, display=schedule)
+    sim.at(1000, sim.scheduler.reload)
+    sim.at(2000, sim.scheduler.try_again, "c")
+    sim.at(3000, sim.scheduler.refresh)
+    sim.run(until=HOUR)
+    on_screen = sim.scheduler.on_screen
+    expected = {"a": [1], "b": [1, 1001], "c": [1, 2001]}
+    expected[on_screen].append(3001)
+    assert {n: sim.updates.times(n) for n in "abc"} == expected

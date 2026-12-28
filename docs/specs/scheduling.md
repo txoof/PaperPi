@@ -1,6 +1,6 @@
 # Which plugin is shown, and when
 
-The scheduler is the part of PaperPi that decides which plugin is on the screen and for how long. It is also the only part that writes to the screen: plugins never draw on the screen themselves, they only hand in pictures. Every plugin updates on its own timer all the time, so when a turn changes, the next plugin's picture is already there and is shown at once.
+The scheduler is the part of PaperPi that decides which plugin is on the screen and for how long. It is also the only part that writes to the screen: plugins never draw on the screen themselves, they only hand in pictures. Every plugin updates on its own timer, so when a turn changes, the next plugin's picture is already there and is shown at once. With a schedule, a plugin only updates when its picture could be shown (see [Updates](#updates)).
 
 How this looks to a user is on [Understanding Plugin Schedules](../take-turns.md). This page describes the exact rules.
 
@@ -48,17 +48,37 @@ Windows and quiet time may cross midnight; a window's `days` are the days it sta
 
 **Show now** works at any time. When its extra turn ends, the quiet picture is drawn again; in a window the next plugin is shown, and with `update_every` it stays until the next change.
 
-Every plugin keeps updating at its own `refresh`, also in quiet time and outside its window; the schedule only limits what is written to the screen.
+A schedule also limits which plugins update; see [Updates with a schedule](#updates-with-a-schedule).
 
 ## Updates
 
-- **Every plugin updates at its own `refresh` rate,** on screen or not. `refresh` is at least 5 seconds.
+- **Every plugin updates at its own `refresh` rate,** on screen or not. `refresh` is at least 5 seconds. With a schedule, [only the plugins that are needed](#updates-with-a-schedule) do.
 - **At most 3 updates run at the same time,** each in its own process. A music plugin's check never waits behind a slow weather download.
 - **Updates on the minute:** a plugin can say that its updates line up with the clock (the clocks do). Its update then starts 1 second after the minute changes, instead of counting from the last update.
 - **The screen is written only when the picture changed.** The new picture is compared with the last one on the screen, pixel by pixel.
 - **Near the end of a turn:** a new picture from the plugin on screen is not written when its turn ends sooner than a screen write takes. The next plugin is about to take over anyway.
 
 Note: when a plugin's `refresh` equals its `display_time`, the config check shows a hint (not an error): the plugin may redraw just as its turn ends. Make `refresh` a little longer, or a fraction of `display_time`.
+
+### Updates with a schedule
+
+With a `[schedule]`, a plugin updates only when its picture could be shown.
+
+| When                                    | What updates                                                        |
+| --------------------------------------- | ------------------------------------------------------------------- |
+| normal time, or a window without `update_every` | the plugins that take turns then, each at its own `refresh`  |
+| a window with `update_every`            | the next plugin, once, 60 seconds before the screen changes         |
+| quiet time                              | the plugin named by `plugin`, once, 60 seconds before quiet time starts |
+| the 60 seconds before normal time or a window starts | the plugins needed first                               |
+| always                                  | alert plugins, and interrupt plugins that may be shown at that time |
+
+- **Once at start,** and after its settings changed, every plugin updates, also one that isn't needed. So the web interface has its picture, and errors are seen.
+- **A picture that is still fresh** (its next update is due after the screen change) is not fetched again.
+- **A plugin without a picture** (it failed or had nothing to show) doesn't count as the next one: the one after it is updated too. When no plugin that takes turns has a picture, all of them update at their own `refresh`. So does the named quiet plugin while it has none.
+- **The screen waits for a new picture** where the schedule keeps it until a later change: in a window with `update_every`, and for the first picture of quiet time. This happens when that picture's next update is due or running and its last one is more than 2 minutes old, for example when music ends in the middle of a turn, or after **Skip to next**. It waits at most 60 seconds: then the old picture is shown, and the new one is drawn when it is ready. A quiet picture that was on the screen already comes back as it was. At all other times the old picture is shown at once and replaced when the update is done.
+- **Failures of plugins that aren't needed now** don't count for the `default` plugin, because they are not tried again until they are needed.
+- **Interrupt plugins that wait for the end of quiet time** are not checked in quiet time, and what they had before is forgotten. An old song does not appear when quiet time ends.
+- **Show now, Refresh and Try again now** update their plugin also when the schedule doesn't need it.
 
 ## Alerts
 
@@ -110,6 +130,8 @@ Note: **Show now** on a plugin without a picture (paused after failures, or its 
 | longest alert                         | 24 hours                                  | `alert_max_time`             |
 | splash screen at start                | 60 seconds                                | `splash_time` in `[display]` |
 | time between screen changes in a window | normal turns; at least 60 seconds       | `update_every`               |
+| update before a screen change that needs it | 60 seconds                          | none                         |
+| longest wait for a new picture where the schedule keeps it | 60 seconds           | none                         |
 | the clock is checked for the schedule | at least every 60 seconds                 | none                         |
 | longest value of any time setting     | 7 days                                    | none                         |
 
@@ -122,7 +144,8 @@ Note: **Show now** on a plugin without a picture (paused after failures, or its 
 
 - **Levels instead of numbers:** PaperPi v1 used priority numbers that only made sense compared with other plugins' numbers. Three named levels cover every real use found in v1.
 - **One part decides:** if two parts of PaperPi could change the screen at the same moment, the result would depend on which one was first. The scheduler makes every decision in one step, in one place, so two plugins can never both win.
-- **Every plugin updates all the time:** a turn change then never waits for a download.
+- **Without a schedule, every plugin updates all the time:** a turn change then never waits for a download.
+- **With a schedule, only the plugins that are needed:** when the screen changes once an hour, or not at all, most updates would never be seen, and each one costs time, power and requests to the data source. Updating 60 seconds before the change still has the picture ready in time.
 - **The full story** of these choices, with the options that were not chosen, is in the old design note [`plugin-scheduling.md`](https://github.com/txoof/PaperPi/blob/main/docs/history/decisions/plugin-scheduling.md).
 
 ## In the code
