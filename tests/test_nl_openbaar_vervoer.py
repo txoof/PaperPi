@@ -275,14 +275,18 @@ def test_fetch_shows_saved_departures_when_ovapi_fails(context, monkeypatch, fai
         (at(10, left=True), 4, "left"),
         (at(-1), 0, "left"),  # its time has passed, though OVapi didn't say so yet
         (at(10), 0, ""),
-        (at(10), 4, "leave in 6 min"),
-        (at(4, delay=1), 4, "leave in 1 min"),
-        (at(4), 4, "leave now"),
+        (at(10), 4, "leave by 08:16"),
+        (at(64, delay=3), 4, "leave by 09:13"),  # planned 09:14, 3 minutes late
+        (at(4), 4, "leave by 08:10"),  # exactly the time to leave
         (at(3), 4, "too late"),
     ],
 )
 def test_note(departure, walk, text):
     assert note(departure, walk, NOW) == text
+
+
+def test_note_is_too_late_just_after_the_leave_time():
+    assert note(at(4), 4, NOW + timedelta(seconds=1)) == "too late"
 
 
 def test_draw_fills_each_stop_and_says_when_it_was_updated(context):
@@ -302,9 +306,9 @@ def test_draw_fills_each_stop_and_says_when_it_was_updated(context):
         "+2",
         "9",
         "Vrederust",
-        "leave now",
+        "leave by 08:10",
     ]
-    assert values["note_0_1"] == "leave in 6 min"
+    assert values["note_0_1"] == "leave by 08:16"
     assert values["head_1"] == "Bus" and values["dest_1_0"] == "No departures in the next 60 min"
     assert values["dest_2_0"] == "Stop not found: check its code"
     assert values["footer"] == "Not updated since 08:04"
@@ -690,7 +694,7 @@ def test_by_time_merges_the_stops_soonest_first(layout_context):
     values = draw(Board((tram, train), NOW, NOW), layout_context("by_time"))
     rows = [(values[f"time_{i}"], values[f"line_{i}"], values[f"stop_{i}"]) for i in range(3)]
     assert rows == [("08:16", "9", "Tram"), ("08:19", "IC", "to B"), ("08:30", "9", "Tram")]
-    assert values["note_0"] == "leave in 2 min" and values["note_1"] == ""
+    assert values["note_0"] == "leave by 08:12" and values["note_1"] == ""
     assert "time_3" not in values  # the one that left is left out
 
 
@@ -717,15 +721,21 @@ def test_next_shows_the_first_one_that_can_be_caught_large(layout_context):
     values = draw(Board((section, other), NOW, NOW), layout_context("next"))
     assert (values["head_0"], values["walk_0"]) == ("Tram", "4 min walk")
     assert values["next_dest"] == "12  Vrederust"
-    assert values["next_note"] == "Leave in 6 min"
+    assert values["next_note"] == "Leave by 08:16"
     assert values["next_time"] == "08:20 (+2)"
     assert values["time_0_0"] == "08:25" and "time_0_1" not in values  # only those after it
 
 
-@pytest.mark.parametrize(("minutes", "text"), [(9, "Leaves in 9 min"), (0, "Leaves now")])
-def test_next_without_walking_time_says_when_it_leaves(layout_context, minutes, text):
-    board = Board((Section("Tram", 0, (at(minutes),)),), NOW, NOW)
-    assert draw(board, layout_context("next"))["next_note"] == text
+def test_next_without_walking_time_says_when_it_leaves(layout_context):
+    board = Board((Section("Tram", 0, (at(9, delay=2),)),), NOW, NOW)
+    assert draw(board, layout_context("next"))["next_note"] == "Leaves at 08:21"
+
+
+@pytest.mark.parametrize("text", ["Leave by 08:48", "Leaves at 08:48"])
+@pytest.mark.parametrize("size", [(480, 800), (448, 600), (600, 448), (800, 480)])
+def test_next_never_cuts_off_the_time(size, text):
+    prepared = PLUGIN.layout("next", Settings(stop_1="a")).prepare(*size, ScreenMode.gray(16))
+    assert prepared.text_fit("next_note", text).complete
 
 
 @pytest.mark.parametrize(

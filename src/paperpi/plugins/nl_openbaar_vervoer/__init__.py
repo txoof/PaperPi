@@ -10,7 +10,6 @@ direction. Trains come from the NS API, which needs a free key (see :mod:`.ns`).
 from __future__ import annotations
 
 import logging
-import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -446,17 +445,17 @@ def gone(departure: Departure, now: datetime) -> bool:
 
 def note(departure: Departure, walk: int, now: datetime) -> str:
     """What a row says after the destination: "cancelled", "left", or with a walking time
-    "leave in 3 min", "leave now" or "too late"."""
+    "leave by 08:14" (the time to leave the house) or "too late"."""
     if departure.cancelled:
         return "cancelled"
     if gone(departure, now):  # even if OVapi doesn't say so yet
         return "left"
     if not walk:
         return ""
-    minutes = math.floor((departure.expected - timedelta(minutes=walk) - now).total_seconds() / 60)
-    if minutes < 0:
+    leave = departure.expected - timedelta(minutes=walk)
+    if leave < now:
         return "too late"
-    return "leave now" if minutes == 0 else f"leave in {minutes} min"
+    return f"leave by {leave.astimezone(ZONE):%H:%M}"
 
 
 def draw(board: Board, context: Context) -> dict:
@@ -597,8 +596,7 @@ def _draw_next(board: Board, wanted, ahead: int) -> dict:
     values["next_dest"] = f"{first.line}  {first.destination}"
     text = note(first, section.walk, board.now)
     if not text:  # no walking time: when it leaves
-        minutes = math.floor((first.expected - board.now).total_seconds() / 60)
-        text = "leaves now" if minutes <= 0 else f"leaves in {minutes} min"
+        text = f"leaves at {first.expected.astimezone(ZONE):%H:%M}"
     values["next_note"] = text[0].upper() + text[1:]
     late = f" (+{first.delay})" if first.delay > 0 else ""
     platform = f" · spoor {first.track}" if first.track else ""
