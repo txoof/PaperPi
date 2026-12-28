@@ -25,7 +25,7 @@ Note: the plugin needs at least one stop or one train route.
 
 Each stop gets a heading, then one row per departure: the expected time, the delay in minutes (`+3`), the line, where it goes, and a note:
 
-- `leave in 3 min` or `leave now`: when you set a walking time for the stop. `too late`: you can't reach it any more.
+- `leave by 08:14`: the time to leave the house, shown when you set a walking time for the stop. It is the expected time minus the walking time, so a delay moves it later. `too late`: you can't reach it any more.
 - `left`: it left in the last 5 minutes. `cancelled`: it doesn't run.
 
 For a train the row also shows the type (`IC`, `SPR`), the platform in a box as on NS's signs, and the station the train is signed with (`Groningen`), which is often beyond your destination; `Groningen · was 7` when the platform changed.
@@ -54,11 +54,11 @@ Note: for more stops in the `next` layout, add the plugin once for each stop.
 
 ## Setting the walking time
 
-`walk_1` (and `train_walk_1` for a train route) is the number of minutes from your front door to standing at the stop or on the platform. A tram at 08:20 with `walk_1 = 6` says "leave in ..." until 08:14, then "too late".
+`walk_1` (and `train_walk_1` for a train route) is the number of minutes from your front door to standing at the stop or on the platform. A tram at 08:20 with `walk_1 = 6` says "leave by 08:14" until 08:14, then "too late".
 
 1. Time it once at your normal pace, or ask a map app for the walking time from your address to the stop.
 2. Add what the walk leaves out: putting on a coat and locking the door, a traffic light, and for a train the stairs to the platform (2 to 5 minutes at a big station).
-3. Add a minute to spare. The screen updates every 90 seconds, so "leave in 3 min" can be up to 90 seconds old.
+3. Add a minute to spare. The screen updates every 90 seconds, so a new delay, or a change in one, can show up late.
 
 For example, 5 minutes on the map, plus 1 for the door and 1 to spare, gives `walk_1 = 7`. Leave it at `0` to show only the times.
 

@@ -3,7 +3,7 @@
 ``sections``: a heading per stop (a black bar with ``head_<s>``: the stop's name in bold, and
 ``walk_<s>``: "6 min walk" at the right), then its departures, one row each, with the
 blocks ``time_<s>_<i>``, ``delay_<s>_<i>``, ``line_<s>_<i>``, ``dest_<s>_<i>`` and
-``note_<s>_<i>`` ("leave in 3 min", "left", ...). The screen is shared by the stops shown
+``note_<s>_<i>`` ("leave by 08:14", "left", ...). The screen is shared by the stops shown
 today, so the number of rows per stop depends on the settings and the day.
 
 ``by_time``: the departures of all stops in one list, the soonest first, each row with the
@@ -11,7 +11,7 @@ stop's heading in ``stop_<i>`` (rows ``time_<i>``, ``delay_<i>``, ``line_<i>``, 
 ``note_<i>``).
 
 ``next``: the first stop only, with the same heading. The next departure that can still be
-caught is large (``next_dest``: line and destination, ``next_note``: "Leave in 3 min",
+caught is large (``next_dest``: line and destination, ``next_note``: "Leave by 08:14",
 ``next_time``), the later ones are small rows below it (``time_0_<i>``, ...). Only the first
 stop is fetched.
 
@@ -61,8 +61,8 @@ def _row(s: int, i: int, train: bool = False) -> dict:
         # platform has no empty box. A text block's border is always drawn.
         box = {"name": f"track_{s}_{i}", "type": "image", "size": 0.6, "padding": PAD}
         # Station names are long ("Amsterdam Centraal"): the note column gives room.
-        middle = [box, _text(f"dest_{s}_{i}", "Amsterdam Centraal", 3.2, shrink=True)]
-        note = 2.4
+        middle = [box, _text(f"dest_{s}_{i}", "Amsterdam Centraal", 2.9, shrink=True)]
+        note = 2.7
     else:
         middle = [_text(f"dest_{s}_{i}", "Carnisselande", 3.2)]
         note = 3.0
@@ -72,7 +72,7 @@ def _row(s: int, i: int, train: bool = False) -> dict:
             _text(f"delay_{s}_{i}", "+88", 0.9),
             _text(f"line_{s}_{i}", "888", 0.9, align="center", font=fonts.LATO_BOLD),
             *middle,
-            _text(f"note_{s}_{i}", "leave in 88 min", note, align="right"),
+            _text(f"note_{s}_{i}", "leave by 88:88", note, align="right"),
         ],
         "gap": 0,
     }
@@ -133,7 +133,7 @@ def by_time(settings) -> dict:
                     _text(f"dest_{i}", "Carnisselande", 2.6, **small),
                     # Long headings are made smaller to fit.
                     _text(f"stop_{i}", "Centraal perron A", 2.2, shrink=True, **small),
-                    _text(f"note_{i}", "leave in 88 min", 2.4, align="right", **small),
+                    _text(f"note_{i}", "leave by 88:88", 2.4, align="right", **small),
                 ],
                 "gap": 0,
             }
@@ -154,7 +154,7 @@ def next_departure(settings) -> dict:
         _text("next_dest", "888 Heemraadsplein", 2.2, align="center", font_size=None, shrink=True),
         _text(
             "next_note",
-            "Leave in 88 min",
+            "Leave by 88:88",
             3,
             align="center",
             font=fonts.LATO_BOLD,
