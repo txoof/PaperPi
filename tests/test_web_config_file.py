@@ -112,6 +112,39 @@ def test_adding_a_block_after_the_last_plugin():
     assert names(config_file.add(empty, block)) == ["Dots"]
 
 
+SCHEDULE = """\
+# rest at night
+[schedule.quiet]
+from = "23:00"  # bedtime
+to = "07:00"
+plugin = "Words"
+
+# mornings
+[[schedule.window]]
+from = "08:00"
+to = "09:00"
+# the order matters
+plugins = ["Words", "Clock"]
+"""
+
+
+@pytest.mark.parametrize("before_plugins", [True, False])
+def test_adding_changing_and_removing_a_plugin_leaves_the_schedule_as_it_is(before_plugins):
+    if before_plugins:
+        text = CONFIG.replace("# the clock", f"{SCHEDULE}\n# the clock")
+    else:
+        text = f"{CONFIG}\n{SCHEDULE}"
+    block = example.plugin_block(plugins.load("dec_binary_clock"), "Dots", {})
+    added = config_file.add(text, block)
+    changed = config_file.set_settings(added, 2, "Dots", {"display_time": 30})
+    off = config_file.set_enabled(changed, 1, "Words", False)
+    moved = config_file.move(off, 2, "Dots", -1)
+    removed = config_file.remove(moved, 1, "Dots")
+    for made in (added, changed, off, moved, removed):
+        assert SCHEDULE in made
+        assert tomllib.loads(made)["schedule"] == tomllib.loads(SCHEDULE)["schedule"]
+
+
 def test_a_block_changed_meanwhile_is_not_touched():
     with pytest.raises(ChangedMeanwhile):
         config_file.remove(CONFIG, 0, "Words")

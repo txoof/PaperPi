@@ -194,11 +194,24 @@ def web_part() -> str:
     return "\n".join(lines) + "\n"
 
 
+def schedule_part() -> str:
+    """A short, commented-out example of the optional ``[schedule]`` part. No space follows
+    the ``#`` of its settings, so they stay apart from the settings shown with their default."""
+    lines = _comment(
+        "The schedule (optional). Without it, the plugins take turns at all times. To rest the "
+        "screen at night, remove the # in front of the next three lines. A clock left on the "
+        "screen then shows the wrong time, so also name a plugin without the time with plugin "
+        '= "its id". More: https://txoof.github.io/PaperPi/schedule/'
+    )
+    lines += ["#[schedule.quiet]", '#from = "23:00"', '#to = "07:00"']
+    return "\n".join(lines) + "\n"
+
+
 def example_config(display: Mapping[str, Any] | None = None, *, fresh: bool = False) -> str:
     """The text of ``paperpi.example.toml``; ``display``: the ``[display]`` settings to set
     (default: the virtual screen). With ``fresh``, each plugin gets a new random ID instead
     of the fixed one (for a user's own config file)."""
-    return _config(_HEADER, display, EXAMPLE_PLUGINS, fresh)
+    return _config(_HEADER, display, EXAMPLE_PLUGINS, fresh, schedule_part())
 
 
 def setup_config(display: Mapping[str, Any] | None = None, *, fresh: bool = False) -> str:
@@ -208,14 +221,19 @@ def setup_config(display: Mapping[str, Any] | None = None, *, fresh: bool = Fals
 
 
 def _config(
-    header: str, display: Mapping[str, Any] | None, blocks: Iterable[tuple], fresh: bool
+    header: str,
+    display: Mapping[str, Any] | None,
+    blocks: Iterable[tuple],
+    fresh: bool,
+    schedule: str = "",
 ) -> str:
-    parts = [
-        header,
-        f"config_version = {CONFIG_VERSION}\n",
-        display_part(display or {"type": "virtual"}),
-        web_part(),
-    ]
+    parts = [header, f"config_version = {CONFIG_VERSION}\n"]
+    if schedule:
+        # Before every other part: the web interface adds settings at the end of a part. After
+        # [web], the password would go below these comments, and into [schedule.quiet] once
+        # their # is removed.
+        parts.append(schedule)
+    parts += [display_part(display or {"type": "virtual"}), web_part()]
     for index, (plugin_id, plugin_type, values) in enumerate(blocks):
         plugin = plugins.load(plugin_type)
         if fresh:

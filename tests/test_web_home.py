@@ -139,6 +139,15 @@ def test_the_home_page_shows_the_screen_and_a_card_per_plugin(client, scheduler)
     assert cards.count("No picture yet") == 3
 
 
+def test_the_home_page_in_quiet_time(client, scheduler):
+    plugins = (PluginSummary("Clock", "on_screen"), PluginSummary("Words", "resting"))
+    until = datetime(2026, 10, 12, 7, 0)
+    scheduler.summary = on_screen(next=None, next_at=None, quiet_until=until, plugins=plugins)
+    page = client.get("/").text
+    assert "<dd>Quiet time until 07:00</dd>" in page
+    assert "☾ Not at this time" in page and page.count(">Show now</button>") == 1
+
+
 def test_the_screen_buttons_ask_the_scheduler(client, scheduler):
     scheduler.summary = on_screen(alert=True)
     assert "Dismiss alert" in client.get("/").text

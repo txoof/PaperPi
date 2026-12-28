@@ -2,8 +2,9 @@
 
 ``mkdocs_hooks.py`` (next to ``mkdocs.yml``) adds them while MkDocs builds the site:
 
-- :func:`settings_page`: every setting of ``[display]``, ``[web]`` and ``[[plugin]]``, with
-  its default and help text, from the same descriptions as ``paperpi example-config``.
+- :func:`settings_page`: every setting of ``[display]``, ``[web]``, ``[schedule]`` and
+  ``[[plugin]]``, with its default and help text, from the same descriptions as
+  ``paperpi example-config``.
 - :func:`plugin_page`: one page per plugin: its README, with links made to work on the site,
   and a table of its settings. :func:`plugins_page` lists them with a picture each.
 - :func:`fill_screens`: fills the tables of every screen epdlib can drive into the
@@ -31,6 +32,7 @@ from . import links, plugins
 from .config import MODES, DisplaySettings, WebSettings
 from .example import _DISPLAY_SHOWN, help_text, suggested, toml_value
 from .plugin import Plugin, PluginEntry, is_required
+from .schedule import QuietTime, Window
 
 #: The manual's address; links to it are written as links between pages (see site_links).
 SITE = "https://txoof.github.io/PaperPi/"
@@ -98,6 +100,11 @@ def settings_page() -> str:
     entry = PluginEntry.model_fields
     common = {k: v for k, v in entry.items() if k not in ("id", "type")}
     suggestion = {key: Words("the plugin's suggestion") for key in _SUGGESTED}
+    # The names in the file: "from" and "to", not the names in the code.
+    quiet, window = (
+        {info.alias or key: info for key, info in model.model_fields.items()}
+        for model in (QuietTime, Window)
+    )
     return f"""\
 # Settings reference
 
@@ -125,6 +132,18 @@ The defaults of `width`, `height` and `mode` are those of the 9.7" screen. `mode
 `enabled`, `address` and `port` apply at the next start; the others at once.
 
 {settings_table(WebSettings.model_fields)}
+## The schedule: `[schedule]` {{ #schedule }}
+
+Optional: without it, the plugins take turns at all times. It says when the screen rests and
+which plugins take turns when; see [Resting the Screen and Schedules](schedule.md). Changes
+apply at once.
+
+The quiet time, `[schedule.quiet]`:
+
+{settings_table(quiet)}
+Each window is one `[[schedule.window]]` block:
+
+{settings_table(window)}
 ## Settings every plugin has {{ #settings-every-plugin-has }}
 
 Each plugin on the screen is one `[[plugin]]` block. Every block has an `id` (made by the

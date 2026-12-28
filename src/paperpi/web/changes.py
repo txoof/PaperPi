@@ -5,8 +5,8 @@ PaperPi keeps using the config text it loaded last
 (see ``docs/specs/config.md``). When the file on disk holds other settings,
 and it is not the text the web interface saved itself, it was changed by hand. Every page
 then shows a bar that links to the Review changes page, which lists the changes: per plugin
-(matched by its ID), the screen, the web interface and the rest of the file, each setting
-with its old and new value.
+(matched by its ID), the screen, the web interface, the schedule and the rest of the file, each
+setting with its old and new value.
 
 Only the settings count: a change to a comment or a blank line is not one.
 """
@@ -118,13 +118,25 @@ def compare(old: dict[str, Any], new: dict[str, Any]) -> list[Group]:
                 old.get(key), new.get(key), {"password_hash"}, notes, _model(WebSettings)
             )
             groups.append(Group("Web interface", "[web]", changes))
+        elif key == "schedule":
+            changes = _changes(_schedule(old.get(key)), _schedule(new.get(key)))
+            groups.append(Group("Schedule", "[schedule]", changes))
     other = {k: v for k, v in old.items() if k not in _OWN_PARTS}
     changes = _changes(other, {k: v for k, v in new.items() if k not in _OWN_PARTS})
     groups.append(Group("Other settings", "", changes))
     return [g for g in groups if g.changes or g.status or g.note]
 
 
-_OWN_PARTS = ("plugin", "display", "web")
+_OWN_PARTS = ("plugin", "display", "web", "schedule")
+
+
+def _schedule(part: Any) -> Any:
+    """``[schedule]`` with each window as a part of its own ("window 1.from"), by its place
+    in the file."""
+    if not isinstance(part, dict) or not isinstance(part.get("window"), list):
+        return part
+    windows = {f"window {n}": window for n, window in enumerate(part["window"], 1)}
+    return _without(part, "window") | windows
 
 
 def _plugins(old: list[dict], new: list[dict]) -> list[Group]:

@@ -4,7 +4,7 @@ PaperPi shows one plugin at a time. This page explains how it picks which one, a
 
 ## Taking turns
 
-Normally the plugins that are switched on take turns, in the order of the list on the Home page. Each one stays on the screen for its **display time** (2 minutes unless you change it), then the next one comes. After the last one, the first comes again.
+Normally the plugins that are switched on take turns, in the order of the list on the Home page. Each one stays on the screen for its **display time** (2 minutes unless you change it), then the next one comes. After the last one, the first comes again. If you want the screen to rest at night, or other plugins at some times, see [Resting the Screen and Schedules](schedule.md) (optional).
 
 A plugin with nothing to show at the moment is skipped. For example, a calendar plugin with no events coming up, or a music plugin while nothing is playing.
 

@@ -20,6 +20,34 @@ A plugin suggests its own level (`rotation` unless it says otherwise), and a `[[
 
 Note: a plugin only reports whether it has something to show. It does not choose its level. A warning that should take over the screen is a separate `[[plugin]]` block with level `alert`.
 
+## The schedule
+
+The `[schedule]` part of the config file is optional. Without it, everything on this page applies at all times. How to write it is on [Resting the Screen and Schedules](../schedule.md).
+
+1. **Normally,** at any time not mentioned in it, PaperPi works as it does without a schedule.
+2. **In quiet time** (`[schedule.quiet]`) the screen rests.
+3. **A window** (`[[schedule.window]]`) says which plugins take turns. It wins over quiet time.
+
+Windows and quiet time may cross midnight; a window's `days` are the days it starts on. Times are the Pi's local time. Two windows that overlap are a mistake in the file.
+
+**In a window:**
+
+- The plugins in `plugins` take turns in that order, starting with the first one that has something to show when the window starts. `"all"` means every rotation plugin, in config order. Ids of plugins that don't take turns are left out.
+- Without `update_every`, each plugin stays for its `display_time`.
+- With `update_every`, the screen changes only at the start of the window and then every `update_every` seconds, each time to the next plugin. A new picture of the plugin on screen waits for the next change. With one plugin, that plugin stays up and its newest picture is written at each change.
+- Alerts and interrupts appear at once, without being listed. After an interrupt, the turns go on with the next plugin.
+- If no plugin in the window has anything to show, the [fallback clock](#start-the-fallback-clock-and-reloads) or `default` is shown, as without a window.
+
+**In quiet time:**
+
+- One picture is drawn when quiet time starts and stays up: the rotation plugin named by `plugin`, else the rotation plugin shown last. If the named plugin has no picture yet, it is drawn when it has one.
+- Alerts come through. When an alert ends, the quiet picture is drawn again. Interrupts (music) wait until quiet time ends.
+- The full clean every `clean_every` seconds is not done; it is done at the first screen write after quiet time.
+
+**Show now** works at any time. When its extra turn ends, the quiet picture is drawn again; in a window the next plugin is shown, and with `update_every` it stays until the next change.
+
+Every plugin keeps updating at its own `refresh`, also in quiet time and outside its window; the schedule only limits what is written to the screen.
+
 ## Updates
 
 - **Every plugin updates at its own `refresh` rate,** on screen or not. `refresh` is at least 5 seconds.
@@ -55,7 +83,7 @@ Note: **Show now** on a plugin without a picture (paused after failures, or its 
 - **After 3 failures in a row** the plugin is left out for 30 minutes, and the web interface shows a warning. If its first update after that fails too, it is left out for another 30 minutes.
 - **A plugin with nothing to show** is skipped. That is not a failure.
 - **When nothing can be shown because plugins are failing,** the [`default`](../plugins/default.md) plugin shows how many are not working.
-- **A failed screen write** is tried again at the next update of the plugin on screen.
+- **A failed screen write** is tried again at the next update of the plugin on screen; in quiet time, or in a window with `update_every`, after 2 minutes at the latest.
 
 ## Start, the fallback clock and reloads
 
@@ -79,6 +107,8 @@ Note: **Show now** on a plugin without a picture (paused after failures, or its 
 | reminder of a dismissed alert         | 1 hour                                    | `alert_reminder`             |
 | longest alert                         | 24 hours                                  | `alert_max_time`             |
 | splash screen at start                | 60 seconds                                | `splash_time` in `[display]` |
+| time between screen changes in a window | normal turns; at least 60 seconds       | `update_every`               |
+| the clock is checked for the schedule | at least every 60 seconds                 | none                         |
 | longest value of any time setting     | 7 days                                    | none                         |
 
 ## Not built yet
@@ -96,6 +126,8 @@ Note: **Show now** on a plugin without a picture (paused after failures, or its 
 ## In the code
 
 - `src/paperpi/scheduler.py`: the scheduler. One loop makes every decision, in one thread; finished updates, screen writes, reloads and the controls reach it as messages in one queue.
+- `src/paperpi/schedule.py`: the `[schedule]` settings, and which window or quiet time applies at a moment.
 - `src/paperpi/limits.py`: the numbers above that have no setting.
 - `src/paperpi/plugin.py`: the scheduling settings of a `[[plugin]]` block.
+- `tests/test_schedule.py`: the tests of the schedule.
 - `tests/test_scheduler.py`: the tests, which use a pretend clock so hours of switching are checked in seconds. The [`debugging`](../plugins/debugging.md) plugin can crash, hang and switch states on purpose.

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, SecretStr
 from paperpi import config, plugins
 from paperpi.example import _check_reads_back, example_config, plugin_block, setup_config
 from paperpi.plugin import PluginEntry, PluginSettings
+from paperpi.web import password
 
 EXAMPLE_FILE = Path(__file__).parent.parent / "paperpi.example.toml"
 HEAD = 'config_version = 1\n[display]\ntype = "virtual"\n'
@@ -37,6 +38,25 @@ def test_example_file_works_as_it_is():
         ("met_no-b7e40c19", "Weather Rio", "met_no"),
     ]
     assert loaded.plugin("met_no-b7e40c19").settings.place == "Rio"
+
+
+def test_the_example_shows_an_optional_schedule_and_a_new_install_does_not():
+    assert config.parse(example_config()).schedule is None
+    assert "schedule" not in setup_config()
+    # The three commented lines work once the # is removed.
+    made = re.sub(r"^#(\[schedule|from =|to =)", r"\1", example_config(), flags=re.MULTILINE)
+    loaded = config.parse(made)
+    assert [p for p in loaded.problems if "schedule" in str(p)] == []
+    assert loaded.schedule.quiet.start.hour == 23 and loaded.schedule.windows == ()
+
+
+def test_the_web_password_stays_in_its_part_when_the_example_schedule_is_used(tmp_path):
+    file = tmp_path / "paperpi.toml"
+    file.write_text(example_config())
+    password._save_password_hash(file, "a hash")
+    made = re.sub(r"^#(\[schedule|from =|to =)", r"\1", file.read_text(), flags=re.MULTILINE)
+    loaded = config.parse(made)
+    assert loaded.web.password_hash == "a hash" and loaded.schedule.quiet is not None
 
 
 def test_setup_config_shows_the_clock_and_the_setup_screen():

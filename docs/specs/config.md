@@ -65,9 +65,10 @@ Every part of the config (the screen, the web interface, each plugin) is describ
 
 | Problem                                                                 | What PaperPi does                                                                                  |
 | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| the file can't be read, or `config_version`, `[display]` or `[web]` is wrong | runs on the last good copy; the web interface names the wrong line                           |
+| the file can't be read, or `config_version`, `[display]`, `[web]` or `[schedule]` is wrong | runs on the last good copy; the web interface names the wrong line |
 | ...and there is no last good copy                                      | stops with an error that names the wrong line                                                      |
 | one `[[plugin]]` block is wrong (a missing `id`, text where a number belongs) | only that plugin is switched off; the web interface shows which setting is wrong            |
+| `[schedule]` names a plugin that doesn't exist, is switched off or doesn't have level `rotation` | a warning only; that name is not used |
 | a plugin is missing a required setting (e.g. `email`)                   | the plugin is not shown and not counted as failing; `paperpi list` shows "needs ..."               |
 | an unknown setting, e.g. `lattitude`                                    | a warning only: "unknown setting, did you mean `latitude`?"                                        |
 | a newer `config_version` than this PaperPi knows                        | an error: the file was written by a newer PaperPi                                                  |
@@ -108,6 +109,7 @@ Changes are applied between two screen writes, never during one. What happens to
 | Setting                                                                         | When it applies                                                                 |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | every `[[plugin]]` setting                                                      | at once                                                                         |
+| every `[schedule]` setting                                                      | at once                                                                         |
 | `vcom`, `max_refresh`                                                           | at once; the next screen write is a full one                                    |
 | `rotation`, `color`                                                             | at once; every plugin draws again at its new size                               |
 | `clean_every`, `on_exit`, `fallback_clock`                                      | at once                                                                         |
@@ -146,6 +148,7 @@ Note: a new web address or port is on trial after the restart. Every page shows 
 
 - `src/paperpi/config.py`: reading and checking the file, the last good copy, the `[display]` and `[web]` settings.
 - `src/paperpi/plugin.py`: the settings every `[[plugin]]` block has.
+- `src/paperpi/schedule.py`: the `[schedule]` settings.
 - `src/paperpi/example.py`: the example file (`paperpi example-config`) and new plugin blocks.
 - `src/paperpi/web/config_file.py`: writing `[[plugin]]` blocks while keeping comments.
 - `src/paperpi/web/changes.py`: the **Review changes** page.

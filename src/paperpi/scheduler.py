@@ -109,6 +109,7 @@ from .config import (
 )
 from .plugin import Context, PluginEntry, PluginsStatus, State
 from .runner import UpdateResult, run_update, stop_all
+from .schedule import NORMAL, Schedule
 from .screen import MakeDriver, Screen, ScreenResting, ScreenStuck
 from .storage import LowDisk, clean
 
@@ -195,9 +196,10 @@ class PluginSummary:
 
     id: str
     status: str
-    """"on_screen"; "next" and "rotation" (takes turns); "waiting" (nothing to show now: no
-    picture yet, or an alert or interrupt with nothing); "dismissed" (an alert dismissed,
-    or an interrupt skipped); "paused" (left out after failures); "off"; "needs_settings"."""
+    """"on_screen"; "next" and "rotation" (takes turns); "resting" (the
+    schedule doesn't show it at this time); "waiting" (nothing to show now: no picture yet,
+    or an alert or interrupt with nothing); "dismissed" (an alert dismissed, or an interrupt
+    skipped); "paused" (left out after failures); "off"; "needs_settings"."""
     picture: Image.Image | None = None
     """Its latest picture, kept after a failure."""
     drawn_at: datetime | None = None
@@ -235,6 +237,8 @@ class Summary:
     """The last screen write that worked; ``None``: none yet."""
     plugins: tuple[PluginSummary, ...] = ()
     """Every ``[[plugin]]`` block but ``default``, in config order."""
+    quiet_until: datetime | None = None
+    """In quiet time: when it ends."""
     config_errors: tuple[str, ...] = ()
     """Why the config file could not be used at its last load (PaperPi keeps the settings
     it had); empty after a load that worked."""
@@ -406,6 +410,13 @@ class Scheduler:
         """The plugin and (upright) image of the running write."""
         self._on_screen: tuple[str, Image.Image] | None = None
         """The plugin and (upright) image of the last write that worked."""
+        self._schedule: Schedule | None = None
+        self._period = NORMAL
+        """What the schedule says for this moment; without a schedule always ``NORMAL``."""
+        self._write_again: float | None = None
+        """A write failed while the schedule keeps the picture as it is: when to try again."""
+        self._turn: tuple | None = None
+        """:meth:`Period.turn` when the turn on screen started."""
         self._plugins: list[PluginConfig] = []
         """Every ``[[plugin]]`` block but ``default``, also the ones not shown."""
         self._apply(config)
@@ -467,6 +478,7 @@ class Scheduler:
             while True:
                 now = self.clock.monotonic()
                 self._report(now)
+                self._look_at_schedule()
                 self._start_due(now)
                 self._show(now)
                 self.summary = self._summarize(self.clock.monotonic())
@@ -489,6 +501,15 @@ class Scheduler:
             self.writer.shutdown(wait=False)
 
     # Everything below runs in the loop's thread only.
+
+    def _look_at_schedule(self) -> None:
+        if self._schedule is None:
+            self._period = NORMAL
+            return
+        old, self._period = self._period, self._schedule.at(self.clock.now())
+        if self._period.kind != old.kind or self._period.start != old.start:
+            until = f" until {self._period.end:%a %H:%M}" if self._period.end else ""
+            log.info("schedule: %s%s", _PERIODS[self._period.kind], until)
 
     def _handle(self, event) -> None:
         now = self.clock.monotonic()
@@ -602,6 +623,8 @@ class Scheduler:
     def _apply(self, config: Config) -> None:
         """Use a new config. Plugins whose settings did not change keep their place and image."""
         redraw = self._apply_display(config.display)
+        self._schedule = config.schedule
+        self._look_at_schedule()
         now = self.clock.monotonic()
         old = {slot.id: slot for slot in self._slots}
         slots = []
@@ -626,6 +649,8 @@ class Scheduler:
                     if slot.running:
                         changed.due, changed.waits_for = math.inf, slot
                     if slot is self._current:
+                        if self._holds(slot):
+                            self._refresh = changed  # show the change, also when resting
                         self._current = changed
                     if slot is self._extra:
                         self._extra = changed
@@ -872,6 +897,8 @@ class Scheduler:
         if self._retry_at is not None and now >= self._retry_at:
             self._retry_at = None
             self._attempted = None  # the screen watchdog allows a new try
+        if self._write_again is not None and now >= self._write_again:
+            self._write_again = self._attempted = None
         if self._skip is not None:
             if self._current is not None and self._current.id == self._skip:
                 self._skip_turn(now)
@@ -882,6 +909,11 @@ class Scheduler:
         if not new_turn and self._near_end_of_turn(now):
             # The next plugin takes over before this image would be finished drawing.
             return
+        if not new_turn and self._attempted is not None and self._holds(chosen):
+            return  # a new image waits for the next change the schedule allows
+        if new_turn and chosen in self._slots and chosen is not self._extra:
+            if chosen.level == "rotation":
+                self._turn = self._period.turn(self.clock.now())
         if chosen.level == "rotation" and chosen in self._slots and chosen is not self._extra:
             self._last_rotation = chosen.id
         self._current = chosen
@@ -907,10 +939,16 @@ class Scheduler:
         alerts = [s for s in self._slots if s.level == "alert" and self._alert_active(s, now)]
         if alerts:
             return self._take_turns(alerts, now, current)
+        if self._period.kind == "quiet":
+            return self._choose_quiet(now, current)
         interrupts = [s for s in self._slots if s.level == "interrupt" and _interrupting(s)]
         if interrupts:
             return self._take_turns(interrupts, now, current)
-        rotation = [s for s in self._slots if s.level == "rotation" and s.has_image]
+        if self._period.window is not None:
+            chosen = self._choose_window(current)
+            if chosen is not None:
+                return chosen
+        rotation = self._rotation()
         if rotation:
             if current not in rotation:
                 # Back from an interrupt or an extra turn, after Skip, or the plugin on
@@ -920,6 +958,61 @@ class Scheduler:
                     chosen = self._next(rotation, chosen.id)  # it just had its turn
                 return chosen, True
             return self._take_turns(rotation, now, current)
+        return self._choose_idle(now), True
+
+    def _order(self) -> list[_Slot]:
+        """The plugins that may take turns now, in order: a window's list, else all of them."""
+        names = self._period.plugins
+        if names is None:
+            return self._slots
+        found = {s.id: s for s in self._slots}
+        return [found[name] for name in names if name in found]
+
+    def _rotation(self) -> list[_Slot]:
+        """The rotation plugins with something to show, in the order they take turns."""
+        return [s for s in self._order() if s.level == "rotation" and s.has_image]
+
+    def _holds(self, slot: _Slot) -> bool:
+        """The schedule keeps the picture of ``slot`` as it is until its next turn."""
+        if slot is self._extra or slot.level == "alert":
+            return False
+        if self._period.kind == "quiet":
+            return True
+        return bool(self._period.update_every) and slot.level == "rotation" and slot in self._slots
+
+    def _choose_window(self, current: _Slot | None) -> tuple[_Slot | None, bool] | None:
+        """In a window: the first plugin of its list at the start, and each ``update_every``
+        the next one. ``None``: as without a schedule."""
+        period = self._period
+        turn = period.turn(self.clock.now())
+        rotation = self._rotation()
+        if period.plugins is not None and (self._turn is None or self._turn[:-1] != turn[:-1]):
+            return (rotation[0], True) if rotation else None
+        if not period.update_every or current is None or current not in self._order():
+            return None
+        if current.level != "rotation":
+            return None
+        if self._turn == turn:
+            # Its picture stays, also when its last update failed or found nothing.
+            return (current, False) if current.has_image else (None, False)
+        return (self._next(rotation, current.id), True) if rotation else None
+
+    def _choose_quiet(self, now: float, current: _Slot | None) -> tuple[_Slot | None, bool]:
+        """In quiet time: one picture, drawn once. The plugin the schedule names, else the
+        rotation plugin shown last."""
+        name = self._period.quiet.plugin
+        named = None if name is None else self._find(name)
+        if named is not None and named.level == "rotation" and named.has_image:
+            started = self._turn is not None and self._turn == self._period.turn(self.clock.now())
+            return named, named is not current or not started
+        if current in self._slots and current.level == "rotation":
+            return (current, False) if current.has_image else (None, False)
+        rotation = self._rotation()
+        if rotation:
+            last = next((s for s in rotation if s.id == self._last_rotation), rotation[0])
+            return last, True
+        if current is not None and current in (self._fallback, self._default):
+            return current, False
         return self._choose_idle(now), True
 
     def _choose_extra(self, now: float) -> tuple[_Slot, bool] | None:
@@ -973,10 +1066,12 @@ class Scheduler:
         return self._next(group, current.id), True
 
     def _next(self, group: list[_Slot], after: str | None) -> _Slot:
-        """The first plugin in ``group`` after the one called ``after``, in config order."""
-        names = [s.id for s in self._slots]
+        """The first plugin in ``group`` after the one called ``after``, in the order they
+        take turns."""
+        slots = self._slots if group[0].level != "rotation" else self._order()
+        names = [s.id for s in slots]
         start = names.index(after) + 1 if after in names else 0
-        order = self._slots[start:] + self._slots[:start]
+        order = slots[start:] + slots[:start]
         return next(s for s in order if s in group)
 
     def _choose_idle(self, now: float) -> _Slot | None:
@@ -1009,7 +1104,9 @@ class Scheduler:
         current = self._current
         if current is None or current.level != "rotation" or current not in self._slots:
             return False
-        others = [s for s in self._slots if s.level == "rotation" and s.has_image]
+        if self._holds(current):
+            return False
+        others = self._rotation()
         if others == [current]:
             return False  # it gets another turn, so there is no next plugin to wait for
         left = self._turn_start + current.config.entry.display_time - now
@@ -1035,7 +1132,10 @@ class Scheduler:
         every = self.display.clean_every if self.display.fast_writes else 0
         # After Refresh; not when another plugin's turn has started since.
         refresh = self._clean_next and not new_turn
-        clean = refresh or (bool(every) and now - self._last_clean >= every)
+        due = bool(every) and now - self._last_clean >= every
+        if self._period.kind == "quiet" and self._last_clean > -math.inf:
+            due = False  # no flashing in quiet time: done at the first write after it
+        clean = refresh or due
         self._clean_next = False
         fast = not clean and self._shown_by == chosen.id
         change, self._change = self._change, None
@@ -1104,6 +1204,8 @@ class Scheduler:
                 self._attempted = None  # the screen is blank now: try again soon
             if isinstance(event.error, ScreenResting):
                 self._retry_at = now + event.error.wait
+            elif self._current is not None and self._holds(self._current):
+                self._write_again = now + limits.HELD_WRITE_RETRY  # the next turn may be far away
             # Logged once; the same failure again and again would fill the log.
             level = logging.ERROR if self._write_failures == 1 else logging.DEBUG
             log.log(level, "screen write failed: %s", event.error)
@@ -1111,7 +1213,7 @@ class Scheduler:
         if self._write_failures:
             log.warning("screen writes work again, after %d failed", self._write_failures)
             self._write_failures = 0
-        self._retry_at = None
+        self._retry_at = self._write_again = None
         self._last_written = now
         self._on_screen = self._sending
         self.write_seconds = event.seconds
@@ -1149,6 +1251,11 @@ class Scheduler:
                 slot.dismissed_at is not None or slot.expired or slot.skipped is not None
             ):
                 status = "dismissed"
+            elif slot.has_image and (
+                (self._period.kind == "quiet" and slot.level != "alert")
+                or (slot.level == "rotation" and slot not in self._order())
+            ):
+                status = "resting"
             elif slot.has_image:
                 status = "rotation"  # also alerts or interrupts that take turns
             else:
@@ -1178,6 +1285,7 @@ class Scheduler:
             screen_retry_at=at(self._retry_at),
             written_at=at(self._last_written),
             plugins=tuple(plugins),
+            quiet_until=self._period.end if self._period.kind == "quiet" else None,
             config_errors=self._config_errors,
         )
 
@@ -1190,8 +1298,10 @@ class Scheduler:
         if current is None:
             return []
         first = [(current, now)] if current.id != shown_id and current in self._slots else []
-        rotation = [s for s in self._slots if s.level == "rotation" and s.has_image]
+        rotation = self._rotation()
         extra = current is self._extra and self._extra_on
+        if self._period.kind == "quiet":
+            return first
         if not rotation or (current in self._slots and current.level != "rotation" and not extra):
             return first
         if current in rotation or extra:
@@ -1202,10 +1312,15 @@ class Scheduler:
             end = now
         if first:
             end = now + current.config.entry.display_time  # its turn starts when it is written
+        wall = self.clock.now()
+        every, change = self._period.update_every, self._period.next_turn(wall)
+        if change is not None and not extra:
+            end = now + (change - wall).total_seconds()
         after = current.id if current in rotation and not extra else self._last_rotation
-        names = [s.id for s in self._slots]
+        slots = self._order()
+        names = [s.id for s in slots]
         start = names.index(after) + 1 if after in names else 0
-        order = [s for s in self._slots[start:] + self._slots[:start] if s in rotation]
+        order = [s for s in slots[start:] + slots[:start] if s in rotation]
         if len(order) > 1:
             # It just had its turn (or has it now).
             order = [s for s in order if s is not current and s.id != shown_id] or order
@@ -1213,12 +1328,18 @@ class Scheduler:
         for slot in order:
             if slot is not current or not first:
                 times.append((slot, max(end, now)))
-            end += slot.config.entry.display_time
+            end += every or slot.config.entry.display_time
         return times
 
     def _wait_time(self, now: float) -> float | None:
         """Seconds until something is due; ``None`` when only an event can change anything."""
         times = [s.due for s in self._slots if not s.running]
+        if self._schedule is not None:
+            wall = self.clock.now()
+            times.append(now + limits.SCHEDULE_CHECK)
+            for change in (self._period.end, self._period.next_turn(wall)):
+                if change is not None:
+                    times.append(now + (change - wall).total_seconds())
         if self._health is not None:
             times.append(self._next_report)
         if self._writing:
@@ -1227,6 +1348,8 @@ class Scheduler:
             return min(later) - now if later else None
         if self._retry_at is not None:
             times.append(self._retry_at)
+        if self._write_again is not None:
+            times.append(self._write_again)
         if any(t <= now for t in times):
             return 0  # something came due while the screen was being written
         if self._current is not None:
@@ -1246,6 +1369,10 @@ class Scheduler:
         if not later:
             return None
         return min(later) - now
+
+
+#: What the log calls each kind of period in the schedule.
+_PERIODS = {"normal": "plugins take turns as usual", "window": "a window", "quiet": "quiet time"}
 
 
 def _run_update(plugin_type: str, context: Context, time_limit: float) -> UpdateResult:

@@ -11,8 +11,8 @@ The reasons behind this design are in ``docs/specs/config.md``. In short:
   Problem                                   What PaperPi does
   ========================================  ==================================================
   file can't be read, is not valid TOML,    :func:`load` uses the last good copy and reports
-  or ``config_version``, ``[display]`` or   the problems; with no last good copy it raises
-  ``web`` is wrong                          :class:`ConfigError`
+  or ``config_version``, ``[display]``,     the problems; with no last good copy it raises
+  ``[web]`` or ``[schedule]`` is wrong      :class:`ConfigError`
   one ``[[plugin]]`` block is wrong         only that plugin is left out
   unknown setting                           a warning, with "did you mean ...?"
   ``refresh`` equals ``display_time``       a hint (see ``plugin-scheduling.md``)
@@ -51,6 +51,7 @@ from .plugin import (
     PluginEntry,
     PluginSettings,
 )
+from .schedule import QuietTime, Schedule, Window
 
 log = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ def mode_name(mode: ScreenMode) -> str:
 #: A virtual screen without a size or mode is like the 9.7" IT8951 screen.
 VIRTUAL_WIDTH, VIRTUAL_HEIGHT, VIRTUAL_MODE = 1200, 825, "gray16"
 
-_TOP_LEVEL = ("config_version", "display", "web", "plugin")
+_TOP_LEVEL = ("config_version", "display", "web", "schedule", "plugin")
 _VIRTUAL_ONLY = ("width", "height", "mode")
 
 #: ``[display]`` settings that need the screen to be connected again, so a change applies
@@ -366,6 +367,8 @@ class Config:
     from_last_good: bool = False
     """True when the file was wrong and the last good copy is used instead."""
     web: WebSettings = field(default_factory=WebSettings)
+    schedule: Schedule | None = None
+    """When the screen rests and which plugins take turns when; ``None``: no schedule."""
     text: str = ""
     """The file text it was read from (with ``from_last_good``: the last good copy's)."""
 
@@ -584,10 +587,13 @@ class _Checker:
                 )
         display = self.check_file_level(data)
         web = self.check_web(data.get("web", {}))
+        schedule = self.check_schedule(data["schedule"]) if "schedule" in data else None
         if any(p.level == "error" for p in self.problems):
             raise ConfigError(self.problems)
         found = self.check_plugins(data.get("plugin", []))
-        return Config(display, found, self.problems, web=web)
+        if schedule is not None:
+            schedule = self.check_schedule_plugins(schedule, found)
+        return Config(display, found, self.problems, web=web, schedule=schedule)
 
     def check_file_level(self, data: dict[str, Any]) -> DisplaySettings | None:
         version = data.get("config_version")
@@ -699,6 +705,93 @@ class _Checker:
                 "[web]",
             )
         return settings
+
+    def check_schedule(self, data: Any) -> Schedule | None:
+        """The ``[schedule]`` part, without looking at the plugins it names."""
+        quiet, windows = (
+            (data.get("quiet"), data.get("window", [])) if isinstance(data, dict) else (None, None)
+        )
+        if not isinstance(windows, list) or not isinstance(quiet, dict | None):
+            self.add(
+                "error",
+                "write [schedule.quiet] above the quiet time, and [[schedule.window]] (two "
+                "brackets) above each window",
+                key="schedule",
+            )
+            return None
+        for key in data:
+            if key not in ("quiet", "window"):
+                hint = _did_you_mean(key, ("quiet", "window"))
+                self.add("warning", f"unknown setting {key!r}{hint}", ("schedule",), key)
+        if quiet is not None:
+            quiet = self._span(quiet, QuietTime, ("schedule.quiet",), "[schedule.quiet]")
+        checked: list[tuple[int, Window]] = []
+        for index, block in enumerate(windows):
+            section = ("schedule.window", index)
+            where = f"[[schedule.window]] {index + 1}"
+            window = self._span(block, Window, section, where)
+            if window is None:
+                continue
+            for other, before in checked:
+                if window.overlaps(before):
+                    line = self.lines.get(("schedule.window", other))
+                    at = f" (line {line})" if line else ""
+                    message = f"overlaps window {other + 1}{at}; change the days or times"
+                    self.add("error", message, section, "from", where)
+            checked.append((index, window))
+        return Schedule(quiet, tuple(window for _, window in checked))
+
+    def _span(self, block: Any, model: type, section: tuple, where: str) -> Any:
+        """A checked quiet time or window, or ``None``."""
+        if not isinstance(block, dict):
+            self.add("error", "must be a part with from and to", section, None, where)
+            return None
+        known = [info.alias or key for key, info in model.model_fields.items()]
+        for key in block:
+            if key not in known:
+                hint = _did_you_mean(key, known)
+                self.add("warning", f"unknown setting {key!r}{hint}", section, key, where)
+        try:
+            return model.model_validate(block)
+        except ValidationError as error:
+            self.add_validation(error, model, section, where, block.keys())
+            return None
+
+    def check_schedule_plugins(self, schedule: Schedule, found: list[PluginConfig]) -> Schedule:
+        """``schedule`` with the plugins' IDs as their blocks write them. A plugin that can't
+        take turns is a warning, never an error: removing a plugin must not break the file."""
+        blocks = {folder_name(p.entry.id): p for p in found}
+
+        def checked(plugin_id: str, section: tuple, key: str, where: str) -> str | None:
+            block = blocks.get(folder_name(plugin_id))
+            problem = ""
+            if block is None:
+                hint = _did_you_mean(plugin_id, [p.entry.id for p in found])
+                problem = f"there is no plugin with this id{hint}"
+            elif block.plugin.type == "default":
+                problem = "this plugin is only shown when others fail"
+            elif not block.entry.enabled:
+                problem = "this plugin is switched off"
+            elif block.level != "rotation":
+                problem = f"its level is {block.level}, so it doesn't take turns"
+            if problem:
+                self.add("warning", f"{key}: {plugin_id!r}: {problem}", section, key, where)
+            return block.entry.id if block is not None else None
+
+        quiet = schedule.quiet
+        if quiet is not None and quiet.plugin is not None:
+            place = (("schedule.quiet",), "plugin", "[schedule.quiet]")
+            quiet = quiet.model_copy(update={"plugin": checked(quiet.plugin, *place)})
+        windows = []
+        for index, window in enumerate(schedule.windows):
+            if window.plugins != "all":
+                place = (("schedule.window", index), "plugins", f"[[schedule.window]] {index + 1}")
+                names = [checked(name, *place) for name in window.plugins]
+                window = window.model_copy(
+                    update={"plugins": tuple(dict.fromkeys(filter(None, names)))}
+                )
+            windows.append(window)
+        return Schedule(quiet, tuple(windows))
 
     def check_it8951(self, settings: DisplaySettings, section: tuple) -> None:
         known = ", ".join(f'"{name}"' for name in IT8951_MODELS)

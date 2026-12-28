@@ -41,6 +41,7 @@ STATUS = {
     "next": ("→", "Next", "next"),
     "rotation": ("↻", "In rotation", "rotation"),
     "on": ("↻", "On", "rotation"),
+    "resting": ("☾", "Not at this time", "quiet"),
     "waiting": ("…", "Waiting", "quiet"),
     "dismissed": ("✓", "Dismissed", "quiet"),
     "paused": ("⏸", "Paused due to errors", "bad"),
@@ -103,7 +104,7 @@ class Card:
     @property
     def can_show(self) -> bool:
         """Show now can be asked for: the scheduler takes turns with it."""
-        return self.status in ("next", "rotation", "waiting", "dismissed", "paused")
+        return self.status in ("next", "rotation", "resting", "waiting", "dismissed", "paused")
 
 
 @dataclass(frozen=True)
@@ -205,6 +206,8 @@ def now_part(summary: Summary | None, rows: list[Row], snapshots: Snapshots, now
         upcoming = (names.get(summary.next) or BUILT_IN.get(summary.next, (summary.next, "")))[0]
         if summary.next_at is not None:
             upcoming += ", " + in_about(summary.next_at, now)
+    if summary.quiet_until is not None and not upcoming:
+        upcoming = f"Quiet time until {clock(summary.quiet_until)}"
     picture = summary.picture
     return Now(
         summary.on_screen,
