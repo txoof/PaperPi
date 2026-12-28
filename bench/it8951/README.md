@@ -27,6 +27,9 @@ uv run pytest            # unit tests of the tools, no hardware needed
 uv pip install cython setuptools
 uv pip install --no-build-isolation ~/src/IT8951
 ```
+The first `uv sync` makes a `uv.lock` with the newest package versions. That file is not kept in the repo:
+GitHub would report every security problem in its old versions, for programs that are no longer used.
+
 Use `uv run` (not `uv sync`) afterwards: `uv sync` removes packages that are not in
 the lock file, such as the candidate drivers.
 
