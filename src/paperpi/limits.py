@@ -90,6 +90,17 @@ SHORTEST_REFRESH = 5.0
 #: Longest a ``refresh``, ``display_time``, ``alert_reminder`` or ``alert_max_time`` may be.
 LONGEST_SETTING = 7 * 24 * 60 * 60.0
 
+#: Shortest ``update_every`` of a window in the schedule. For faster changes, leave it out.
+SHORTEST_UPDATE_EVERY = 60.0
+
+#: With a schedule, the scheduler looks at the clock at least this often: the clock may jump
+#: (summer time, or a Pi that gets the right time only once it is online).
+SCHEDULE_CHECK = 60.0
+
+#: Time until a failed screen write is tried again while the schedule keeps the picture as it
+#: is (otherwise the next update or turn tries again).
+HELD_WRITE_RETRY = 120.0
+
 #: Longest the scheduler sleeps in one go. It wakes up earlier when something happens.
 LONGEST_WAIT = 60 * 60.0
 

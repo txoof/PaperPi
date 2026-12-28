@@ -1,0 +1,77 @@
+# Resting the Screen and Schedules
+
+A schedule is optional: without one, your plugins take turns at all times, as described in [Understanding Plugin Schedules](take-turns.md). Add one if you want the screen to stop changing at night, or to show other plugins at some times of the day.
+
+## Rest at night
+
+```toml
+[schedule.quiet]
+from = "23:00"
+to = "07:00"
+```
+
+From 23:00 to 07:00 the screen keeps one picture: the one of the plugin shown last.
+
+!!! warning "A clock in quiet time shows the wrong time"
+    The picture does not change, so a clock or departure times left on the screen are soon wrong. Name a plugin whose picture can stay up for hours: add `plugin = "moon"` under `[schedule.quiet]`, with the id of your own plugin.
+
+## A full example
+
+You only write down what should differ from normal. Replace the ids with your own.
+
+```toml
+# Quiet time, every day: the screen shows one picture and stops changing
+[schedule.quiet]
+from = "21:00"
+to = "09:00"
+plugin = "weather-later"    # the picture that stays up; optional
+
+# Weekday mornings: a new plugin every 3 minutes
+[[schedule.window]]
+days = ["mon", "tue", "wed", "thu", "fri"]
+from = "08:00"
+to = "09:00"
+plugins = ["transport", "weather-today", "xkcd", "moon"]
+update_every = 180
+
+# Weekdays: a new plugin every hour
+[[schedule.window]]
+days = ["mon", "tue", "wed", "thu", "fri"]
+from = "09:00"
+to = "21:00"
+plugins = ["weather-later", "xkcd", "moon"]
+update_every = 3600
+```
+
+## Three rules
+
+1. **Normally**, at any time not mentioned, PaperPi works as it does without a schedule.
+2. **In quiet time** the screen rests.
+3. **A window wins over quiet time.** In the example, quiet time ends at 08:00 on weekdays and at 09:00 at the weekend.
+
+## Windows
+
+A window is a `[[schedule.window]]` block (two brackets), one for each time of day.
+
+- `from` and `to`: 24-hour times in quotes.
+- `plugins`: the ids of the plugins that take turns, in that order, or `"all"`.
+- `update_every`: with it, the screen changes every so many seconds (at least 60), each time to the next plugin. Without it, plugins take their normal turns.
+- `days`: `"mon"` to `"sun"`. Leave it out for every day.
+
+Music and alerts appear at once, without being listed. Two windows may not overlap. A window or quiet time may cross midnight; `days` is the day it starts. Times are the Pi's local time, so summer and winter time are handled.
+
+## Quiet time
+
+- `plugin` is drawn once at the start and stays up. Without it, the plugin shown last stays. It has to be a plugin that takes turns (level `rotation`).
+- Alerts still appear. When an alert ends, the quiet picture comes back.
+- Music waits until quiet time ends.
+
+All settings are in the [Settings reference](settings.md#schedule).
+
+## Where to find a plugin's id
+
+Open the plugin's settings page in the web interface and look under **Technical information**, or run `sudo paperpi list` on the Pi.
+
+## Saving it
+
+The web interface has no page for the schedule yet: write it in the config file, `/etc/paperpi/paperpi.toml`, by hand. Then press **Apply changes** on the web interface's **Review changes** page, or run `sudo paperpi reload`.

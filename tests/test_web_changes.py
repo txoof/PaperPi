@@ -196,6 +196,23 @@ def test_long_values_are_cut_short_and_other_parts_are_listed():
     assert change.new.endswith("…")
 
 
+def test_a_changed_schedule_is_a_group_of_its_own():
+    quiet = '\n[schedule.quiet]\nfrom = "23:00"\nto = "07:00"\n'
+    window = '[[schedule.window]]\nfrom = "08:00"\nto = "09:00"\nplugins = ["clock"]\n'
+    old = CONFIG + quiet
+    found = groups(old.replace('"23:00"', '"22:00"') + window, old)
+    assert list(found) == ["Schedule"] and found["Schedule"].kind == "[schedule]"
+    assert [(c.key, c.old, c.new) for c in found["Schedule"].changes] == [
+        ("quiet.from", '"23:00"', '"22:00"'),
+        ("window 1.from", None, '"08:00"'),
+        ("window 1.to", None, '"09:00"'),
+        ("window 1.plugins", None, '["clock"]'),
+    ]
+    # Taking the whole part out again.
+    removed = groups(CONFIG, old)["Schedule"].changes
+    assert [(c.key, c.new) for c in removed] == [("quiet.from", None), ("quiet.to", None)]
+
+
 def test_a_file_that_cant_be_used_has_mistakes_and_no_changes():
     found = changes.review(CONFIG, CONFIG + "\n[display\n")
     assert found.groups == ()
