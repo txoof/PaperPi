@@ -731,6 +731,13 @@ def test_next_without_walking_time_says_when_it_leaves(layout_context):
     assert draw(board, layout_context("next"))["next_note"] == "Leaves at 08:21"
 
 
+@pytest.mark.parametrize("text", ["Leave by 08:48", "Leaves at 08:48"])
+@pytest.mark.parametrize("size", [(480, 800), (448, 600), (600, 448), (800, 480)])
+def test_next_never_cuts_off_the_time(size, text):
+    prepared = PLUGIN.layout("next", Settings(stop_1="a")).prepare(*size, ScreenMode.gray(16))
+    assert prepared.text_fit("next_note", text).complete
+
+
 @pytest.mark.parametrize(
     ("section", "text"),
     [

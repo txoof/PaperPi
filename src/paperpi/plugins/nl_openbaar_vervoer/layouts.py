@@ -154,7 +154,7 @@ def next_departure(settings) -> dict:
         _text("next_dest", "888 Heemraadsplein", 2.2, align="center", font_size=None, shrink=True),
         _text(
             "next_note",
-            "Leave by 88:88",
+            "Leaves at 88:88",  # without a walking time; wider than "Leave by"
             3,
             align="center",
             font=fonts.LATO_BOLD,
