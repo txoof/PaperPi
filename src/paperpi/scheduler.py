@@ -17,6 +17,10 @@ The reasons behind these rules are in ``docs/specs/scheduling.md``. In short:
              for its ``display_time``.
   =========  ===========================================================================
 
+  In the schedule's quiet time the screen keeps one picture. Alerts still appear, and so do
+  interrupt plugins with ``show_in_quiet_time`` on (see
+  :attr:`paperpi.config.PluginConfig.show_in_quiet_time`), with new pictures as usual.
+
   The level decides. A plugin's state only says whether it has something: "ready" and
   "alert" mean the same.
 - The screen is written only when the image changes. A new image from the plugin on screen
@@ -939,9 +943,12 @@ class Scheduler:
         alerts = [s for s in self._slots if s.level == "alert" and self._alert_active(s, now)]
         if alerts:
             return self._take_turns(alerts, now, current)
-        if self._period.kind == "quiet":
-            return self._choose_quiet(now, current)
         interrupts = [s for s in self._slots if s.level == "interrupt" and _interrupting(s)]
+        if self._period.kind == "quiet":
+            awake = [s for s in interrupts if _shown_in_quiet_time(s)]
+            if awake:
+                return self._take_turns(awake, now, current)
+            return self._choose_quiet(now, current)
         if interrupts:
             return self._take_turns(interrupts, now, current)
         if self._period.window is not None:
@@ -977,7 +984,7 @@ class Scheduler:
         if slot is self._extra or slot.level == "alert":
             return False
         if self._period.kind == "quiet":
-            return True
+            return not _shown_in_quiet_time(slot)
         return bool(self._period.update_every) and slot.level == "rotation" and slot in self._slots
 
     def _choose_window(self, current: _Slot | None) -> tuple[_Slot | None, bool] | None:
@@ -998,8 +1005,8 @@ class Scheduler:
         return (self._next(rotation, current.id), True) if rotation else None
 
     def _choose_quiet(self, now: float, current: _Slot | None) -> tuple[_Slot | None, bool]:
-        """In quiet time: one picture, drawn once. The plugin the schedule names, else the
-        rotation plugin shown last."""
+        """In quiet time, without an alert or an interrupt that may be shown: one picture,
+        drawn once. The plugin the schedule names, else the rotation plugin shown last."""
         name = self._period.quiet.plugin
         named = None if name is None else self._find(name)
         if named is not None and named.level == "rotation" and named.has_image:
@@ -1252,7 +1259,11 @@ class Scheduler:
             ):
                 status = "dismissed"
             elif slot.has_image and (
-                (self._period.kind == "quiet" and slot.level != "alert")
+                (
+                    self._period.kind == "quiet"
+                    and slot.level != "alert"
+                    and not _shown_in_quiet_time(slot)
+                )
                 or (slot.level == "rotation" and slot not in self._order())
             ):
                 status = "resting"
@@ -1410,6 +1421,11 @@ def _splash_config(web_port: int) -> PluginConfig:
 def _interrupting(slot: _Slot) -> bool:
     """An interrupt plugin has something to show, and it was not skipped."""
     return slot.has_image and slot.skipped is None
+
+
+def _shown_in_quiet_time(slot: _Slot) -> bool:
+    """An interrupt plugin that may be shown in quiet time."""
+    return slot.level == "interrupt" and slot.config.show_in_quiet_time
 
 
 def _same_plugin(a: PluginConfig, b: PluginConfig) -> bool:

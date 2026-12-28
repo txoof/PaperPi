@@ -106,7 +106,9 @@ def test_every_default_shown_is_a_valid_setting(plugin_type):
     assert found.layout == plugin.default_layout
     assert found.level == plugin.level
     assert (found.storage_mb, found.storage_days) == (plugin.storage_mb, plugin.storage_days)
+    assert found.show_in_quiet_time == bool(plugin.show_in_quiet_time)
     skip = {"id", "type", "refresh", "level", "layout", "storage_mb", "storage_days"}
+    skip.add("show_in_quiet_time")
     default = PluginEntry(id="Test", type=plugin_type)
     assert found.entry.model_dump(exclude=skip) == default.model_dump(exclude=skip)
 
@@ -131,7 +133,11 @@ def test_block_lists_every_setting_of_the_plugin(plugin_type):
     assert f"# level = {plugin.level!r}".replace("'", '"') in block
     assert "display_time" not in block  # the other shared settings only with shared=True
     full = plugin_block(plugin, "Test", shared=True)
-    for key in set(PluginEntry.model_fields) - {"id", "type"}:
+    keys = set(PluginEntry.model_fields) - {"id", "type"}
+    if plugin.show_in_quiet_time is None:
+        keys.remove("show_in_quiet_time")
+        assert "show_in_quiet_time" not in block + full
+    for key in keys:
         assert re.search(rf"^# {key} =", full, re.MULTILINE), key
 
 
@@ -269,3 +275,22 @@ def test_block_marks_the_required_settings():
     assert "# Latitude of the place, e.g. 52.52 (required)\nlat = 1\n" in block
     assert 'terms of service ask for one) (required)\n# email = ""\n' in block
     assert "Berlin (else lat, lon)\n# place" in block  # not required
+
+
+@pytest.mark.parametrize("plugin_type", ["lms_client", "librespot_client"])
+def test_music_blocks_show_the_quiet_time_default_and_why(plugin_type):
+    plugin = plugins.load(plugin_type)
+    for shared in (False, True):
+        text = plugin_block(plugin, "music", shared=shared)
+        assert "# show_in_quiet_time = true" in text
+        said = " ".join(text.replace("#", "").split())
+        assert f"it is on unless you change it. {plugin.show_in_quiet_time_reason}" in said
+    text = plugin_block(plugin, "music", {"show_in_quiet_time": False})
+    assert "\nshow_in_quiet_time = false" in text
+
+
+def test_other_blocks_dont_have_show_in_quiet_time():
+    plugin = plugins.load("basic_clock")
+    assert "show_in_quiet_time" not in plugin_block(plugin, "clock", shared=True)
+    with pytest.raises(ValueError, match="no setting 'show_in_quiet_time'"):
+        plugin_block(plugin, "clock", {"show_in_quiet_time": True})

@@ -25,7 +25,7 @@ Each plugin has a **level**: how important it is.
 
 **Rotation** is the normal level: the plugin takes turns with the others, as described above. Most plugins are rotation plugins.
 
-**Interrupt** is for plugins that only have something to show now and then. The music plugins are interrupt plugins: when a song starts playing, the plugin takes over the screen at once, and keeps it while the music plays. When the music stops, the plugins go back to taking turns. If several interrupt plugins have something at the same time, they take turns with each other.
+**Interrupt** is for plugins that only have something to show now and then. The music plugins are interrupt plugins: when a song starts playing, the plugin takes over the screen at once, and keeps it while the music plays. When the music stops, the plugins go back to taking turns. If several interrupt plugins have something at the same time, they take turns with each other. Music also appears in the [quiet time of a schedule](schedule.md#quiet-time), unless you switch that off.
 
 **Alert** is for warnings that must be seen, such as a leak alarm. An alert takes over the screen, also from an interrupt, and stays until the plugin says it is over or someone presses **Dismiss alert** on the Home page. If the plugin still reports the same alert after you dismiss it, it comes back as a reminder after an hour (`alert_reminder`). An alert that lasts more than a day is dismissed by itself (`alert_max_time`), in case the plugin is stuck.
 

@@ -109,14 +109,17 @@ def plugin_block(
     ``name`` it is shown with); ``None`` means "not set". Every other setting of the plugin
     follows as a comment with its default. With ``shared``, all shared settings (display
     time, ...) are listed too; otherwise only ``refresh``, ``level`` and ``layout``, whose
-    defaults depend on the plugin.
+    defaults depend on the plugin. ``show_in_quiet_time`` is listed for the plugins that
+    offer it, and for no other.
 
     Raises ``ValueError`` for an unknown setting or a value the plugin would not accept, so
     a config manager never writes a block that is switched off when the file loads. The
     text can hold secrets the user set (API keys): treat it like the config file.
     """
     own = plugin.settings.model_fields
-    entry = PluginEntry.model_fields
+    entry = dict(PluginEntry.model_fields)
+    if plugin.show_in_quiet_time is None:
+        del entry["show_in_quiet_time"]
     values = {k: v for k, v in (values or {}).items() if v is not None}
     for key in values:
         if key in _FIXED or key not in own | entry:
@@ -145,16 +148,20 @@ def plugin_block(
     for key, value in values.items():
         if key == "name":
             continue
-        lines += _setting(key, (own | entry)[key], value)
+        lines += _setting(key, (own | entry)[key], value, plugin=plugin)
     shown = suggested(plugin)
     lines += _settings(own, values, {})
     if shared:
-        keys = [k for k in entry if k not in (*_FIXED, "name")]
+        keys = [k for k in entry if k not in (*_FIXED, "name", "show_in_quiet_time")]
         lines.append("# --- Settings every plugin has ---")
     else:
         keys = ["refresh", "level", "layout"]
         lines.append("# --- Settings every plugin has (all of them are in the first block) ---")
     lines += _settings({k: entry[k] for k in keys}, values, shown)
+    if "show_in_quiet_time" in entry and "show_in_quiet_time" not in values:
+        lines.append("# --- Settings only some plugins have ---")
+        only = {"show_in_quiet_time": entry["show_in_quiet_time"]}
+        lines += _settings(only, values, shown, plugin)
     text = "\n".join(lines) + "\n"
     _check_reads_back(text, {"id": plugin_id, "type": plugin.type} | values)
     return text
@@ -162,13 +169,16 @@ def plugin_block(
 
 def suggested(plugin: Plugin) -> dict[str, Any]:
     """The shared settings whose default is the plugin's suggestion, with that suggestion."""
-    return {
+    found = {
         "refresh": plugin.refresh,
         "level": plugin.level,
         "layout": plugin.default_layout,
         "storage_mb": plugin.storage_mb,
         "storage_days": plugin.storage_days,
     }
+    if plugin.show_in_quiet_time is not None:
+        found["show_in_quiet_time"] = plugin.show_in_quiet_time
+    return found
 
 
 def display_part(values: Mapping[str, Any]) -> str:
@@ -243,7 +253,10 @@ def _config(
 
 
 def _settings(
-    fields: Mapping[str, FieldInfo], skip: Iterable[str], shown: Mapping[str, Any]
+    fields: Mapping[str, FieldInfo],
+    skip: Iterable[str],
+    shown: Mapping[str, Any],
+    plugin: Plugin | None = None,
 ) -> list[str]:
     """Each setting in ``fields`` that is not in ``skip``, as a comment with its default."""
     lines = []
@@ -252,20 +265,33 @@ def _settings(
             value = shown.get(key, info.get_default(call_default_factory=True))
             if hasattr(value, "get_secret_value"):
                 value = ""  # never write a secret default, even in a comment
-            lines += _setting(key, info, value, comment=True)
+            lines += _setting(key, info, value, comment=True, plugin=plugin)
     return lines
 
 
-def _setting(key: str, info: FieldInfo, value: Any, *, comment: bool = False) -> list[str]:
+def _setting(
+    key: str, info: FieldInfo, value: Any, *, comment: bool = False, plugin: Plugin | None = None
+) -> list[str]:
     """The help line and the ``key = value`` line of one setting."""
     line = f"{key} = {toml_value(value)}" if value is not None else f"{key} ="
-    return [*_comment(links.plain(help_text(key, info))), f"# {line}" if comment else line]
+    return [*_comment(links.plain(help_text(key, info, plugin))), f"# {line}" if comment else line]
 
 
-def help_text(key: str, info: FieldInfo) -> str:
+def description(key: str, info: FieldInfo, plugin: Plugin | None = None) -> str:
+    """A setting's description. For ``show_in_quiet_time`` of a ``plugin`` that offers it,
+    also its default for that plugin and why."""
+    text = info.description or key
+    if key == "show_in_quiet_time" and plugin and plugin.show_in_quiet_time is not None:
+        state = "on" if plugin.show_in_quiet_time else "off"
+        text += f". For this plugin it is {state} unless you change it. "
+        text += plugin.show_in_quiet_time_reason
+    return text
+
+
+def help_text(key: str, info: FieldInfo, plugin: Plugin | None = None) -> str:
     """A setting's help text, with "(required)" and its allowed values when the text doesn't
     name them. Links stay in (``[text](target)``, see :mod:`paperpi.links`)."""
-    text = info.description or key
+    text = description(key, info, plugin)
     if is_required(info):
         text += " (required)"
     allowed = choices(info.annotation)

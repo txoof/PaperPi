@@ -14,7 +14,7 @@ What each page does is on [Web Interface](../web-interface.md). This page descri
 ## Plugin settings pages
 
 - **One page handles every plugin.** It reads the plugin's settings description and builds the form from it: number fields, lists to choose from, password fields for secrets.
-- **The page has two sections:** General (the settings every plugin has, with "Time limit, alerts, storage" folded inside) and the plugin's own settings, in the groups the plugin names.
+- **The page has two sections:** General (the settings every plugin has, with "Time limit, alerts, storage" folded inside; for a plugin that offers `show_in_quiet_time`, that check box is there too and the title is "Time limit, alerts, storage, quiet time") and the plugin's own settings, in the groups the plugin names.
 - **On Save,** the values are checked with the same description, and errors are shown next to their field. Only settings that changed are written to the config file, and a saved change applies at once ([The config file](config.md#applying-changes)).
 - **An empty field means the default.** A value changed back to the default is taken out of the file again.
 - **A secret field is always empty on the page.** Leaving it empty keeps the saved secret.

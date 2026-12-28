@@ -325,6 +325,16 @@ class PluginConfig:
         return self.entry.level or self.plugin.level
 
     @property
+    def show_in_quiet_time(self) -> bool:
+        """Whether it may be shown in quiet time (at level ``interrupt``): the user's choice,
+        or the plugin's default; always ``False`` when the plugin doesn't offer it."""
+        default = self.plugin.show_in_quiet_time
+        if default is None:
+            return False
+        chosen = self.entry.show_in_quiet_time
+        return default if chosen is None else chosen
+
+    @property
     def layout(self) -> str:
         return self.entry.layout or self.plugin.default_layout
 
@@ -997,6 +1007,22 @@ class _Checker:
                 next((k for k in checked.missing if k in block), None),
                 where,
             )
+        if entry.show_in_quiet_time is not None:
+            why = None
+            if plugin.show_in_quiet_time is None:
+                why = f"the plugin {plugin.type} doesn't offer it"
+            elif checked.level == "rotation":
+                why = "its level is rotation, and only level interrupt can use it"
+            elif checked.level == "alert":
+                why = "its level is alert, and alerts always appear in quiet time"
+            if why:
+                self.add(
+                    "warning",
+                    f"show_in_quiet_time has no effect: {why}",
+                    section,
+                    "show_in_quiet_time",
+                    where,
+                )
         if checked.level == "rotation" and checked.refresh == entry.display_time:
             key = "refresh" if "refresh" in block else "display_time"
             self.add(
