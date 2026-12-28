@@ -2,10 +2,12 @@
 
 The reasons behind these rules are in ``docs/specs/scheduling.md``. In short:
 
-- Every plugin updates on its own refresh timer, all the time, whether it is on screen or
-  not. So when a turn changes, the next plugin's image is ready and is shown at once. Each
-  update runs in its own process (:mod:`paperpi.runner`), at most
-  :data:`~paperpi.limits.PARALLEL_UPDATES` at the same time.
+- Every plugin updates on its own refresh timer. Without a schedule it does so all the time,
+  whether it is on screen or not, so when a turn changes, the next plugin's image is ready
+  and is shown at once. With a schedule a plugin is only updated when its picture could be
+  shown (see :meth:`Scheduler._update_times`). Each update runs in its own process
+  (:mod:`paperpi.runner`), at most :data:`~paperpi.limits.PARALLEL_UPDATES` at the same
+  time.
 - Each plugin has a level:
 
   =========  ===========================================================================
@@ -113,7 +115,7 @@ from .config import (
 )
 from .plugin import Context, PluginEntry, PluginsStatus, State
 from .runner import UpdateResult, run_update, stop_all
-from .schedule import NORMAL, Schedule
+from .schedule import NORMAL, Period, Schedule
 from .screen import MakeDriver, Screen, ScreenResting, ScreenStuck
 from .storage import LowDisk, clean
 
@@ -255,6 +257,12 @@ class _Slot:
     config: PluginConfig
     due: float = 0.0
     """When the next update starts (monotonic clock)."""
+    started: float = 0.0
+    """When its last update started (monotonic clock)."""
+    updated: float | None = None
+    """When its last update finished, also a failed one (monotonic clock)."""
+    asked: bool = False
+    """Update it when ``due``, also when the schedule doesn't need it now."""
     running: bool = False
     state: State = State.NOTHING
     image: Image.Image | None = None
@@ -417,8 +425,12 @@ class Scheduler:
         self._schedule: Schedule | None = None
         self._period = NORMAL
         """What the schedule says for this moment; without a schedule always ``NORMAL``."""
+        self._coming: Period | None = None
+        """What the schedule says from the end of this period on."""
         self._write_again: float | None = None
         """A write failed while the schedule keeps the picture as it is: when to try again."""
+        self._wait_until: float | None = None
+        """The schedule's next picture is old, so the screen waits for a new one: how long."""
         self._turn: tuple | None = None
         """:meth:`Period.turn` when the turn on screen started."""
         self._plugins: list[PluginConfig] = []
@@ -508,12 +520,15 @@ class Scheduler:
 
     def _look_at_schedule(self) -> None:
         if self._schedule is None:
-            self._period = NORMAL
+            self._period, self._coming = NORMAL, None
             return
         old, self._period = self._period, self._schedule.at(self.clock.now())
         if self._period.kind != old.kind or self._period.start != old.start:
             until = f" until {self._period.end:%a %H:%M}" if self._period.end else ""
             log.info("schedule: %s%s", _PERIODS[self._period.kind], until)
+        if self._coming is None or self._period.end != old.end:
+            end = self._period.end
+            self._coming = None if end is None else self._schedule.at(end)
 
     def _handle(self, event) -> None:
         now = self.clock.monotonic()
@@ -594,7 +609,7 @@ class Scheduler:
             return
         slot = self._find(plugin_id)
         if slot is not None and slot.failures and not slot.running:
-            slot.due = now
+            slot.due, slot.asked = now, True
 
     def _skip_turn(self, now: float) -> None:
         current = self._current
@@ -627,7 +642,7 @@ class Scheduler:
     def _apply(self, config: Config) -> None:
         """Use a new config. Plugins whose settings did not change keep their place and image."""
         redraw = self._apply_display(config.display)
-        self._schedule = config.schedule
+        self._schedule, self._coming = config.schedule, None
         self._look_at_schedule()
         now = self.clock.monotonic()
         old = {slot.id: slot for slot in self._slots}
@@ -745,12 +760,117 @@ class Scheduler:
         return value
 
     def _start_due(self, now: float) -> None:
+        times = self._update_times(now)
         for slot in self._slots:
-            if not slot.running and slot.due <= now:
+            if times.get(slot, math.inf) <= now:
                 self._start(slot, None)
+            elif self._held_back(slot) and not slot.running and slot.due <= now:
+                # It isn't checked now, so what it has is not known: an old song must not
+                # appear when quiet time ends.
+                slot.state, slot.image = State.NOTHING, None
+
+    def _update_times(self, now: float) -> dict[_Slot, float]:
+        """When each plugin that isn't updating starts its next update; a plugin that isn't
+        needed is left out.
+
+        Without a schedule that is each one's ``due``. With a schedule, a plugin is needed
+        while it may be shown, and from :data:`~paperpi.limits.UPDATE_BEFORE` before a
+        screen change that may show it.
+        """
+        waiting = [s for s in self._slots if not s.running]
+        if self._schedule is None:
+            return {s: s.due for s in waiting}
+        needed = self._needed_now()
+        times = {
+            s: s.due
+            for s in waiting
+            if s.updated is None  # once at start and after its settings changed
+            or s.asked
+            or s.level == "alert"
+            or s in (self._extra, self._refresh)
+            or s in needed
+        }
+        on_their_timers = set(times)
+        wall = self.clock.now()
+        for change, repeated, once in self._changes(wall):
+            at = now + (change - wall).total_seconds()
+            gate = at - limits.UPDATE_BEFORE
+            for slot in (*repeated, *once):
+                if slot.running or slot in on_their_timers:
+                    continue
+                fresh = slot.updated >= gate
+                if fresh and slot in once and slot.has_image:
+                    continue
+                # Not updated since the gate: at the gate, also when ``due`` is a little
+                # later, so a `refresh` as long as `update_every` doesn't get later each time.
+                # ``due`` counts from the end of its last update; here it counts from the start.
+                left_out = slot.failures >= limits.FAILURES_BEFORE_LEFT_OUT
+                due = slot.due - (slot.updated - slot.started)
+                early = not fresh and due <= at and not left_out
+                start = gate if early else max(slot.due, gate)
+                times[slot] = min(start, times.get(slot, math.inf))
+        return times
+
+    def _needed_now(self) -> list[_Slot]:
+        """The plugins that may be shown in this period at any moment."""
+        quiet = self._period.kind == "quiet"
+        needed = [s for s in self._slots if s.level == "interrupt" and not self._held_back(s)]
+        rotation = [s for s in self._order() if s.level == "rotation"]
+        # Without any picture, all are tried, so there is something to show.
+        if (not quiet and not self._period.update_every) or not self._rotation():
+            needed += rotation
+        elif quiet:
+            named = self._quiet_plugin(self._period)
+            if named is not None and not named.has_image:
+                needed.append(named)
+        return needed
+
+    def _changes(self, wall: datetime) -> list[tuple[datetime, list[_Slot], list[_Slot]]]:
+        """The coming screen changes that may need updates first. Each with its time, the
+        plugins that update on their own timers before it, and those that update once."""
+        interrupts = [s for s in self._slots if s.level == "interrupt"]
+        period, coming = self._period, self._coming
+        changes = []
+        turn = period.next_turn(wall)
+        if turn is not None and (period.end is None or turn < period.end):
+            changes.append((turn, interrupts, self._walk(period, self._last_rotation)))
+        if coming is None:
+            return changes
+        if coming.kind == "quiet":
+            named = self._quiet_plugin(coming)
+            changes.append((period.end, [], [] if named is None else [named]))
+        elif coming.update_every:
+            after = self._last_rotation if coming.plugins is None else None
+            changes.append((period.end, interrupts, self._walk(coming, after)))
+        else:
+            rotation = [s for s in self._order(coming) if s.level == "rotation"]
+            changes.append((period.end, interrupts + rotation, []))
+        return changes
+
+    def _walk(self, period: Period, after: str | None) -> list[_Slot]:
+        """The rotation plugins that may be next in a window with ``update_every``: in the
+        order they take turns, up to the first one that has a picture."""
+        slots = self._order(period)
+        names = [s.id for s in slots]
+        start = names.index(after) + 1 if after in names else 0
+        found = []
+        for slot in slots[start:] + slots[:start]:
+            if slot.level == "rotation":
+                found.append(slot)
+                if slot.has_image:
+                    break
+        return found
+
+    def _held_back(self, slot: _Slot) -> bool:
+        """An interrupt plugin that may not be shown now, because it is quiet time."""
+        return (
+            self._period.kind == "quiet"
+            and slot.level == "interrupt"
+            and not _shown_in_quiet_time(slot)
+        )
 
     def _start(self, slot: _Slot, status: PluginsStatus | None) -> None:
-        slot.running = True
+        slot.running, slot.asked, slot.started = True, False, self.clock.monotonic()
         slot.status = status
         found = slot.config
         width, height = self.display.layout_size
@@ -818,7 +938,7 @@ class Scheduler:
                 if waiting.waits_for is slot:
                     waiting.waits_for, waiting.due = None, now
             return
-        slot.reported = True
+        slot.reported, slot.updated = True, now
         refreshed = slot is self._refresh
         if refreshed:
             self._refresh = None
@@ -913,6 +1033,9 @@ class Scheduler:
         if not new_turn and self._near_end_of_turn(now):
             # The next plugin takes over before this image would be finished drawing.
             return
+        if self._period.kind == "quiet" and chosen.level == "rotation":
+            if chosen in self._slots and chosen is not self._extra:
+                self._turn = self._period.turn(self.clock.now())  # the quiet picture is up
         if not new_turn and self._attempted is not None and self._holds(chosen):
             return  # a new image waits for the next change the schedule allows
         if new_turn and chosen in self._slots and chosen is not self._extra:
@@ -931,6 +1054,7 @@ class Scheduler:
 
     def _choose(self, now: float) -> tuple[_Slot | None, bool]:
         """The plugin to show, and whether a new turn starts."""
+        wait_until, self._wait_until = self._wait_until, None
         extra = self._choose_extra(now)
         if extra is not None:
             return extra
@@ -943,6 +1067,36 @@ class Scheduler:
         alerts = [s for s in self._slots if s.level == "alert" and self._alert_active(s, now)]
         if alerts:
             return self._take_turns(alerts, now, current)
+        chosen, new_turn = self._choose_without_alert(now, current, over)
+        if new_turn and self._must_wait(chosen, now):
+            if not chosen.running:
+                chosen.asked = True
+            if wait_until is None:
+                wait_until = now + limits.UPDATE_BEFORE
+            if now < wait_until:
+                self._wait_until = wait_until
+                self._turn_over = over  # for the choice made when the picture is there
+                return None, False
+            self._refresh = chosen  # long enough: the old one, and the new one when it's there
+        return chosen, new_turn
+
+    def _must_wait(self, slot: _Slot | None, now: float) -> bool:
+        """The schedule would keep the picture of ``slot`` until a later turn, and it is
+        old: it is updated first."""
+        if slot not in self._slots or slot.level != "rotation":
+            return False
+        if self._period.kind == "quiet":
+            if self._turn == self._period.turn(self.clock.now()):
+                return False  # the quiet picture was on screen already, e.g. before music
+        elif not self._period.update_every:
+            return False
+        recent = slot.updated is not None and now - slot.updated <= 2 * limits.UPDATE_BEFORE
+        return (slot.due <= now or slot.running) and not recent
+
+    def _choose_without_alert(
+        self, now: float, current: _Slot | None, over: bool
+    ) -> tuple[_Slot | None, bool]:
+        """The interrupt, rotation or built-in plugin to show, and whether a new turn starts."""
         interrupts = [s for s in self._slots if s.level == "interrupt" and _interrupting(s)]
         if self._period.kind == "quiet":
             awake = [s for s in interrupts if _shown_in_quiet_time(s)]
@@ -967,9 +1121,10 @@ class Scheduler:
             return self._take_turns(rotation, now, current)
         return self._choose_idle(now), True
 
-    def _order(self) -> list[_Slot]:
-        """The plugins that may take turns now, in order: a window's list, else all of them."""
-        names = self._period.plugins
+    def _order(self, period: Period | None = None) -> list[_Slot]:
+        """The plugins that may take turns now (or in ``period``), in order: a window's list,
+        else all of them."""
+        names = (period or self._period).plugins
         if names is None:
             return self._slots
         found = {s.id: s for s in self._slots}
@@ -1007,9 +1162,8 @@ class Scheduler:
     def _choose_quiet(self, now: float, current: _Slot | None) -> tuple[_Slot | None, bool]:
         """In quiet time, without an alert or an interrupt that may be shown: one picture,
         drawn once. The plugin the schedule names, else the rotation plugin shown last."""
-        name = self._period.quiet.plugin
-        named = None if name is None else self._find(name)
-        if named is not None and named.level == "rotation" and named.has_image:
+        named = self._quiet_plugin(self._period)
+        if named is not None and named.has_image:
             started = self._turn is not None and self._turn == self._period.turn(self.clock.now())
             return named, named is not current or not started
         if current in self._slots and current.level == "rotation":
@@ -1021,6 +1175,12 @@ class Scheduler:
         if current is not None and current in (self._fallback, self._default):
             return current, False
         return self._choose_idle(now), True
+
+    def _quiet_plugin(self, period: Period) -> _Slot | None:
+        """The rotation plugin that quiet time ``period`` names, when it is shown."""
+        name = period.quiet.plugin
+        named = None if name is None else self._find(name)
+        return named if named is not None and named.level == "rotation" else None
 
     def _choose_extra(self, now: float) -> tuple[_Slot, bool] | None:
         """Show now: the extra turn, or ``None`` when there is none (or it just ended)."""
@@ -1089,7 +1249,12 @@ class Scheduler:
         Otherwise (e.g. only a music plugin, and no music) the fallback clock, so the screen
         still changes every minute and can be told apart from a broken one.
         """
-        failing = sum(1 for s in self._slots if s.failures)
+        counted = self._slots
+        if self._schedule is not None:
+            # The others are not tried again now, so an old failure would stay.
+            needed = self._needed_now()
+            counted = [s for s in self._slots if s.level == "alert" or s in needed]
+        failing = sum(1 for s in counted if s.failures)
         if failing or not self._slots:
             status = PluginsStatus(failing, len(self._slots))
             default = self._default
@@ -1258,13 +1423,13 @@ class Scheduler:
                 slot.dismissed_at is not None or slot.expired or slot.skipped is not None
             ):
                 status = "dismissed"
-            elif slot.has_image and (
-                (
-                    self._period.kind == "quiet"
-                    and slot.level != "alert"
-                    and not _shown_in_quiet_time(slot)
+            elif (
+                self._held_back(slot)
+                or slot.has_image
+                and (
+                    (self._period.kind == "quiet" and slot.level == "rotation")
+                    or (slot.level == "rotation" and slot not in self._order())
                 )
-                or (slot.level == "rotation" and slot not in self._order())
             ):
                 status = "resting"
             elif slot.has_image:
@@ -1279,7 +1444,8 @@ class Scheduler:
                     picture=None if slot is None else slot.picture,
                     drawn_at=None if slot is None else slot.drawn_at,
                     shows_at=shows_at.get(plugin_id),
-                    paused_until=at(slot.due) if paused else None,
+                    # In the past when the schedule doesn't need it now.
+                    paused_until=at(slot.due) if paused and slot.due > now else None,
                     error=None if slot is None else slot.error,
                     missing=found.missing,
                 )
@@ -1344,7 +1510,8 @@ class Scheduler:
 
     def _wait_time(self, now: float) -> float | None:
         """Seconds until something is due; ``None`` when only an event can change anything."""
-        times = [s.due for s in self._slots if not s.running]
+        updates = list(self._update_times(now).values())
+        times = list(updates)
         if self._schedule is not None:
             wall = self.clock.now()
             times.append(now + limits.SCHEDULE_CHECK)
@@ -1355,12 +1522,16 @@ class Scheduler:
             times.append(self._next_report)
         if self._writing:
             # Nothing is chosen during a write; only updates and reports can be due.
+            if any(t <= now for t in updates):
+                return 0  # e.g. needed for the turn after the one being written
             later = [t for t in times if now < t < math.inf]
             return min(later) - now if later else None
         if self._retry_at is not None:
             times.append(self._retry_at)
         if self._write_again is not None:
             times.append(self._write_again)
+        if self._wait_until is not None:
+            times.append(self._wait_until)
         if any(t <= now for t in times):
             return 0  # something came due while the screen was being written
         if self._current is not None:

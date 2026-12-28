@@ -69,6 +69,10 @@ Music and alerts appear at once, without being listed. Two windows may not overl
 
 All settings are in the [Settings reference](settings.md#schedule).
 
+## Plugins get new data only when needed
+
+With a schedule, a plugin gets new data only when its picture could be shown: while it takes turns, or shortly before the screen changes to it. In quiet time, only alerts and the music players that may appear are checked. Every plugin still gets new data once when PaperPi starts. So a plugin's picture on the web interface may be hours old.
+
 ## Where to find a plugin's id
 
 Open the plugin's settings page in the web interface and look under **Technical information**, or run `sudo paperpi list` on the Pi.

@@ -93,6 +93,12 @@ LONGEST_SETTING = 7 * 24 * 60 * 60.0
 #: Shortest ``update_every`` of a window in the schedule. For faster changes, leave it out.
 SHORTEST_UPDATE_EVERY = 60.0
 
+#: With a schedule, a plugin that is only needed at the next screen change is updated this
+#: long before it, so its picture is new then. A picture whose update is due and more than
+#: twice this old is not shown where the schedule keeps pictures; a new one is waited
+#: for, also this long at most.
+UPDATE_BEFORE = 60.0
+
 #: With a schedule, the scheduler looks at the clock at least this often: the clock may jump
 #: (summer time, or a Pi that gets the right time only once it is online).
 SCHEDULE_CHECK = 60.0

@@ -12,7 +12,7 @@ A plugin with nothing to show at the moment is skipped. For example, a calendar 
 
 Each plugin gets new data and draws a new picture every so often: its **refresh** time. A clock does it every minute, a weather plugin every half hour. Each plugin sets a sensible refresh time itself; you only need to change it if you want something else.
 
-Plugins get new data all the time, also while they are not on the screen. So when it's a plugin's turn, its newest picture is shown straight away.
+Plugins get new data all the time, also while they are not on the screen. So when it's a plugin's turn, its newest picture is shown straight away. With a [schedule](schedule.md), they only get new data when it could be shown.
 
 The screen only changes when the picture changed. If a plugin draws the same picture again, nothing happens on the screen.
 
