@@ -10,7 +10,7 @@ from = "23:00"
 to = "07:00"
 ```
 
-From 23:00 to 07:00 the screen keeps one picture: the one of the plugin shown last.
+From 23:00 to 07:00 the screen keeps one picture: the one of the plugin shown last. Only alerts and music players change it (see [Quiet time](#quiet-time)).
 
 !!! warning "A clock in quiet time shows the wrong time"
     The picture does not change, so a clock or departure times left on the screen are soon wrong. Name a plugin whose picture can stay up for hours: add `plugin = "moon"` under `[schedule.quiet]`, with the id of your own plugin.
@@ -64,7 +64,8 @@ Music and alerts appear at once, without being listed. Two windows may not overl
 
 - `plugin` is drawn once at the start and stays up. Without it, the plugin shown last stays. It has to be a plugin that takes turns (level `rotation`).
 - Alerts still appear. When an alert ends, the quiet picture comes back.
-- Music waits until quiet time ends.
+- Music players also appear in quiet time: while music plays, its plugin is on the screen and shows each new song. When the music stops, the quiet picture comes back.
+- To keep a music player off the screen at night, open its settings page, open **Time limit, alerts, storage, quiet time**, untick `show_in_quiet_time` and save. In the config file it is `show_in_quiet_time = false` in that plugin's `[[plugin]]` block. Only some plugins have this setting, and it only works at level `interrupt`; every other interrupt plugin waits until quiet time ends.
 
 All settings are in the [Settings reference](settings.md#schedule).
 

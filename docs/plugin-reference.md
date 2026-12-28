@@ -25,6 +25,7 @@ The README is shown in two places. The web interface links to it from the Plugin
 | `refresh` | the suggested seconds between updates, at least 5 (see [Refresh and level](#refresh-and-level)) |
 | `refresh_on_minute` | `True` for clocks: updates start just after the minute changes |
 | `level` | the suggested level: `"rotation"` (the default), `"interrupt"` or `"alert"` |
+| `show_in_quiet_time`, `show_in_quiet_time_reason` | only for a plugin about something happening now, such as music: offers users the setting `show_in_quiet_time`, with this default (`True` or `False`) and one sentence, at most 200 characters, saying why (see [Refresh and level](#refresh-and-level)). Leave both out otherwise. |
 | `network` | `"internet"` (a website or online service) or `"home"` (a device on the home network, such as a music server). The Library shows "Requires internet" or "Uses home network". |
 | `setup` | one sentence, at most 200 characters, when something must be set up outside PaperPi first, such as another program. The Library then shows "Requires setup", the sentence and a link to the README. A plugin with required settings gets "Requires setup" by itself. |
 | `helpers` | search boxes for the settings page (see [Setting helpers](#setting-helpers)) |
@@ -75,7 +76,7 @@ From this one description PaperPi checks the config file, writes the plugin's bl
 **The rules:**
 
 - Every setting needs a default, and the default must be a valid value: a test writes every setting of every plugin into a config file and loads it.
-- Don't use the names of the settings every plugin already has: `id`, `name`, `type`, `enabled`, `level`, `display_time`, `refresh`, `time_limit`, `layout`, `alert_reminder`, `alert_max_time`, `storage_mb`, `storage_days`.
+- Don't use the names of the settings every plugin already has: `id`, `name`, `type`, `enabled`, `level`, `display_time`, `refresh`, `time_limit`, `layout`, `alert_reminder`, `alert_max_time`, `storage_mb`, `storage_days`, `show_in_quiet_time`.
 - Use `pydantic.SecretStr` for API keys and passwords. PaperPi then never shows them in error messages or logs.
 - Write the help text for someone at home who is not a programmer.
 
@@ -232,6 +233,19 @@ data = answer.json()
 `refresh` is the suggested number of seconds between updates, at least 5. Don't make it equal to the default display time (120 seconds): the new picture could then arrive just as the plugin's turn ends (a test checks). The user's own `refresh` setting always wins.
 
 `level` is the suggested level: `"rotation"` takes turns with the other plugins, `"interrupt"` takes over the screen while it has something to show, `"alert"` takes over until the alert is over (see [Understanding Plugin Schedules](take-turns.md)). A plugin that only has something now and then, such as a music player, suggests `"interrupt"` and says so in its description. The user's `level` setting always wins.
+
+In the [schedule](schedule.md)'s quiet time, interrupt plugins wait. A plugin that people expect to respond at night too, such as a music player, can offer the setting `show_in_quiet_time`:
+
+```python
+PLUGIN = Plugin(
+    ...,
+    level="interrupt",
+    show_in_quiet_time=True,
+    show_in_quiet_time_reason="When music starts playing, the screen should respond.",
+)
+```
+
+The default and the reason are shown on the settings page, in the example config and on the plugin's page. Name them in the README too.
 
 ## Storage
 

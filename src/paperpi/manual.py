@@ -54,7 +54,7 @@ _WORDING = {
     ' (see "Layouts" above)': " (see the plugin's page)",
 }
 #: Shared settings whose default is the plugin's suggestion (see example.suggested).
-_SUGGESTED = ("refresh", "level", "layout", "storage_mb", "storage_days")
+_SUGGESTED = ("refresh", "level", "layout", "storage_mb", "storage_days", "show_in_quiet_time")
 _NETWORK = {
     "internet": "the internet",
     "home": "a device on your home network",
@@ -73,8 +73,13 @@ def listed(types: Iterable[str]) -> list[str]:
     return sorted(shown, key=lambda t: plugins.load(t).shown_title.lower())
 
 
-def settings_table(fields: Mapping[str, FieldInfo], shown: Mapping[str, Any] | None = None) -> str:
-    """A Markdown table of ``fields``: name, default (or ``shown``) and help text."""
+def settings_table(
+    fields: Mapping[str, FieldInfo],
+    shown: Mapping[str, Any] | None = None,
+    plugin: Plugin | None = None,
+) -> str:
+    """A Markdown table of ``fields``: name, default (or ``shown``) and help text (for the
+    settings of one ``plugin``, see :func:`paperpi.example.help_text`)."""
     shown = shown or {}
     rows = ["| Setting | Default | What it does |", "|---|---|---|"]
     for key, info in fields.items():
@@ -88,7 +93,7 @@ def settings_table(fields: Mapping[str, FieldInfo], shown: Mapping[str, Any] | N
                 default = "not set"  # never show a secret, even a default one
             else:
                 default = f"`{toml_value(value)}`"
-        text = links.LINK.sub(_readme_as_text, help_text(key, info))
+        text = links.LINK.sub(_readme_as_text, help_text(key, info, plugin))
         for config_file, site in _WORDING.items():
             text = text.replace(config_file, site)
         rows.append(f"| `{key}` | {default} | {_cell(text)} |")
@@ -149,7 +154,8 @@ Each window is one `[[schedule.window]]` block:
 Each plugin on the screen is one `[[plugin]]` block. Every block has an `id` (made by the
 web interface: the plugin type and 8 letters and digits) and a `type` (which plugin), and
 can have the settings below. Its own settings are on [the plugin's page](plugins/index.md).
-"The plugin's suggestion" is on that page too.
+"The plugin's suggestion" is on that page too. `show_in_quiet_time` is offered only by plugins
+about things that happen now, such as the music players; their pages give the default and why.
 
 {settings_table({"id": entry["id"], "type": entry["type"]} | common, suggestion)}"""
 
@@ -308,7 +314,7 @@ Made from the plugin's code, so always up to date.
 Its suggestions for [settings every plugin has](../settings.md#settings-every-plugin-has)
 (a block that sets one of them uses that value instead):
 
-{settings_table({k: entry[k] for k in shown}, shown)}"""
+{settings_table({k: entry[k] for k in shown}, shown, plugin)}"""
 
 
 def _readme_as_text(match: re.Match[str]) -> str:

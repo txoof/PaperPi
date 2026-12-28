@@ -352,3 +352,32 @@ def test_an_error_marks_its_section_and_the_one_around_it():
 def test_the_layout_is_named_by_its_title_in_a_heading():
     weather = forms.fields(plugins.load("met_no"), WEATHER | {"layout": "steps_3h"})
     assert forms.summary(by_key(weather)["layout"]) == "Every 3 hours"
+
+
+@pytest.mark.parametrize("plugin_type", ["lms_client", "librespot_client"])
+def test_show_in_quiet_time_is_a_check_box_with_the_default_and_why(plugin_type):
+    plugin = plugins.load(plugin_type)
+    field = by_key(forms.fields(plugin, {}))["show_in_quiet_time"]
+    assert (field.kind, field.group, field.value, field.default) == ("check", "more", "true", "on")
+    assert field.help.endswith(plugin.show_in_quiet_time_reason)
+    assert field.help_parts[0][0] == field.help
+    [general, *_] = forms.sections(forms.fields(plugin, {}))
+    assert general.subs[0].title == "Time limit, alerts, storage, quiet time"
+
+
+def test_unticking_show_in_quiet_time_saves_false_and_ticking_removes_it():
+    plugin = plugins.load("lms_client")
+    block = {"id": "m", "type": "lms_client", "server": "s:9000", "player": "K"}
+    off = forms.read(plugin, block, {"show_in_quiet_time": [""]})
+    assert off.changes == {"show_in_quiet_time": False}
+    block["show_in_quiet_time"] = False
+    on = forms.read(plugin, block, {"show_in_quiet_time": ["", "true"]})
+    assert on.changes == {"show_in_quiet_time": None}
+
+
+def test_other_plugins_have_no_show_in_quiet_time():
+    plugin = plugins.load("basic_clock")
+    found = forms.fields(plugin, {"show_in_quiet_time": True})
+    assert "show_in_quiet_time" not in by_key(found)
+    [general, *_] = forms.sections(found)
+    assert general.subs[0].title == "Time limit, alerts, storage"

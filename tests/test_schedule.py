@@ -231,13 +231,13 @@ def test_an_alert_comes_through_and_the_quiet_picture_comes_back(tmp_path):
     assert late == ["alert:leak", "B"]
 
 
-def test_music_waits_for_the_end_of_quiet_time(tmp_path):
+def test_an_interrupt_without_the_setting_waits_for_the_end_of_quiet_time(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), interrupt("m"), schedule=quiet("10:05", "11:00"))
     sim.plan(m=between(200, 5000, "SONG"))
     sim.run(until=HOUR + 100)
-    late = [(t, label) for t, label in sim.writes if t >= 150]
-    assert [label for _, label in late] == ["SONG", "A", "SONG"]
-    assert late[1][0] == 300 and late[2][0] == HOUR
+    found = [(t, label) for t, label in sim.writes if t >= 150]
+    assert [label for _, label in found] == ["SONG", "A", "SONG"]
+    assert found[1][0] == 300 and found[2][0] == HOUR
 
 
 @pytest.mark.parametrize(
@@ -303,10 +303,151 @@ def test_a_failed_write_in_quiet_time_is_tried_again(tmp_path, name):
     assert len(sim.screen.fast) == 1
 
 
-def test_music_held_back_is_not_called_in_rotation(tmp_path):
-    sim = sim_with(tmp_path, rotation("a"), interrupt("m"), schedule=quiet("09:00", "12:00"))
-    sim.run(until=600)
-    assert {p.id: p.status for p in sim.scheduler.summary.plugins}["m"] == "resting"
+# Music in quiet time: show_in_quiet_time, offered by lms_client (on by default). The fake
+# updates go by the block's id, so no player is needed.
+
+
+def music(name="m", level=None, on=None):
+    lines = f'type = "lms_client"\nid = "{name}"\nserver = "server:9000"\nplayer = "Kitchen"\n'
+    if level:
+        lines += f'level = "{level}"\n'
+    if on is not None:
+        lines += f"show_in_quiet_time = {str(on).lower()}\n"
+    return lines + "display_time = 100"
+
+
+def late(sim, after=300):
+    return [(t, label) for t, label in sim.writes if t >= after]
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [(music(), ["SONG", "A"]), (music(on=False), []), (interrupt("m"), [])],
+)
+def test_music_starting_in_quiet_time(tmp_path, block, expected):
+    sim = sim_with(tmp_path, rotation("a"), block, schedule=quiet("10:05", "11:00"))
+    sim.plan(m=between(1000, 1500, "SONG"))
+    sim.run(until=HOUR - 1)
+    assert [label for _, label in late(sim, 900)] == expected
+
+
+def test_the_next_song_is_drawn_in_quiet_time(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("10:05", "12:00"))
+    sim.updates.plans["m"] = lambda t: "nothing" if t < 1000 else "ONE" if t < 1200 else "TWO"
+    sim.run(until=1600)
+    assert [label for _, label in late(sim)] == ["ONE", "TWO"]
+    summary = sim.scheduler.summary
+    assert summary.on_screen == "m" and summary.next is None
+    assert {p.id: p.status for p in summary.plugins} == {"a": "resting", "m": "on_screen"}
+    assert summary.quiet_until == datetime(2026, 10, 5, 12)
+
+
+@pytest.mark.parametrize("named", [None, "a"])
+def test_the_quiet_picture_comes_back_when_the_music_stops(tmp_path, named):
+    blocks = (rotation("a"), rotation("b"), music())
+    sim = sim_with(tmp_path, *blocks, schedule=quiet("10:05", "12:00", named))
+    sim.plan(m=between(1000, 1500, "SONG"))
+    sim.run(until=2 * HOUR - 1)
+    before = [label for t, label in sim.writes if t < 1000][-1]
+    assert [label for _, label in late(sim, 1000)] == ["SONG", "A" if named else before]
+
+
+@pytest.mark.parametrize(("on", "expected"), [(None, []), (False, ["A"])])
+def test_music_playing_when_quiet_time_starts(tmp_path, on, expected):
+    sim = sim_with(tmp_path, rotation("a"), music(on=on), schedule=quiet("10:05", "12:00"))
+    sim.plan(m=between(200, 5000, "SONG"))
+    sim.run(until=HOUR)
+    assert [label for _, label in late(sim)] == expected
+
+
+def test_no_cleaning_while_music_plays_in_quiet_time(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("09:00", "14:00"))
+    sim.plan(m=between(2 * HOUR, 2 * HOUR + 60, "SONG"))
+    sim.run(until=3 * HOUR)
+    assert "SONG" in sim.shown and not [t for t in sim.screen.clears if t > 100]
+
+
+def test_an_alert_over_music_in_quiet_time(tmp_path):
+    blocks = (rotation("a"), music(), alert("leak"))
+    sim = sim_with(tmp_path, *blocks, schedule=quiet("10:05", "12:00"))
+    sim.plan(m=between(1000, 3000, "SONG"), leak=between(1500, 2000, "alert:leak"))
+    sim.run(until=2500)
+    assert [label for _, label in late(sim, 1000)] == ["SONG", "alert:leak", "SONG"]
+
+
+def test_skipping_music_in_quiet_time(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("10:05", "12:00"))
+    sim.plan(m=between(1000, 3000, "SONG"))
+    sim.at(1500, sim.scheduler.skip)
+    sim.run(until=2500)
+    assert [label for _, label in late(sim, 1000)] == ["SONG", "A"]
+    assert {p.id: p.status for p in sim.scheduler.summary.plugins}["m"] == "dismissed"
+
+
+def test_show_now_over_music_in_quiet_time(tmp_path):
+    blocks = (rotation("a"), rotation("b"), music())
+    sim = sim_with(tmp_path, *blocks, schedule=quiet("10:05", "12:00"))
+    sim.plan(m=between(1000, 3000, "SONG"))
+    sim.at(1500, sim.scheduler.show_now, "b")
+    sim.run(until=2500)
+    assert [label for _, label in late(sim, 1000)] == ["SONG", "B", "SONG"]
+
+
+def test_music_goes_on_when_quiet_time_ends(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("10:05", "10:30"))
+    sim.plan(m=between(1000, 2500, "SONG"))
+    sim.run(until=3000)
+    assert [label for _, label in late(sim, 1000)] == ["SONG", "A"]
+    assert late(sim, 1000)[-1][0] >= 2500
+
+
+def test_a_failed_write_of_a_song_in_quiet_time_is_tried_again(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("10:05", "12:00"))
+    sim.plan(m=between(1000, 3000, "SONG"))
+    sim.at(900, setattr, sim.screen, "fail", True)
+    sim.at(1100, setattr, sim.screen, "fail", False)
+    sim.run(until=2500)
+    assert sim.scheduler.summary.on_screen == "m"
+
+
+def test_only_the_music_player_with_it_on_is_shown_in_quiet_time(tmp_path):
+    blocks = (rotation("a"), music("m"), music("n", on=False))
+    sim = sim_with(tmp_path, *blocks, schedule=quiet("10:05", "12:00"))
+    sim.plan(m=between(1000, 2000, "ONE"), n=between(1000, 3000, "OTHER"))
+    sim.run(until=2500)
+    assert [label for _, label in late(sim, 1000)] == ["ONE", "A"]
+
+
+@pytest.mark.parametrize(("first", "then"), [(None, False), (False, None)])
+def test_a_reload_switches_it_in_quiet_time(tmp_path, first, then):
+    schedule = quiet("10:05", "12:00")
+    sim = sim_with(tmp_path, rotation("a"), music(on=first), schedule=schedule)
+    sim.plan(m=between(1000, 5000, "SONG"))
+    sim.next_config = make_config(rotation("a"), music(on=then), display=schedule)
+    sim.at(1500, sim.scheduler.reload)
+    sim.run(until=2500)
+    expected = ["SONG", "A"] if first is None else ["SONG"]
+    assert [label for _, label in late(sim, 900)] == expected
+
+
+@pytest.mark.parametrize(
+    ("block", "why"),
+    [
+        (music(level="rotation", on=True), "its level is rotation"),
+        (music(level="alert", on=False), "alerts always appear"),
+        (interrupt("m") + "\nshow_in_quiet_time = false", "debugging doesn't offer it"),
+        (music(level="rotation"), None),  # only the default: nothing to say
+        (music(), None),
+        (music(on=False), None),  # also without a schedule
+    ],
+)
+def test_the_config_check_says_when_it_has_no_effect(block, why):
+    loaded = make_config(block)
+    found = [p for p in loaded.problems if "show_in_quiet_time" in p.message]
+    if why is None:
+        assert not found
+    else:
+        assert [p.level for p in found] == ["warning"] and why in found[0].message
 
 
 # Windows
@@ -392,6 +533,12 @@ def test_a_clock_that_jumps_is_noticed_within_a_minute(tmp_path):
     sim.clock.start = datetime(2026, 10, 5, 11)
     sim.run(until=800)
     assert found == [datetime(2026, 10, 5, 21)]
+
+
+def test_music_held_back_is_not_called_in_rotation(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), interrupt("m"), schedule=quiet("09:00", "12:00"))
+    sim.run(until=600)
+    assert {p.id: p.status for p in sim.scheduler.summary.plugins}["m"] == "resting"
 
 
 def test_the_summary_says_what_rests(tmp_path):

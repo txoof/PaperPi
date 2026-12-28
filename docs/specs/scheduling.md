@@ -41,7 +41,9 @@ Windows and quiet time may cross midnight; a window's `days` are the days it sta
 **In quiet time:**
 
 - One picture is drawn when quiet time starts and stays up: the rotation plugin named by `plugin`, else the rotation plugin shown last. If the named plugin has no picture yet, it is drawn when it has one.
-- Alerts come through. When an alert ends, the quiet picture is drawn again. Interrupts (music) wait until quiet time ends.
+- Alerts come through. When an alert ends, the quiet picture is drawn again.
+- Interrupt plugins with `show_in_quiet_time` on also come through, after alerts: they take turns as usual and each new picture (e.g. the next song) is written. When none has anything to show, the quiet picture is drawn again. All other interrupts wait until quiet time ends.
+- Only plugins whose developer offers `show_in_quiet_time` have the setting (the music players do, with `true` as their default). It has no effect at level `rotation` or `alert`; the config check warns when it is set there, or for a plugin that doesn't offer it.
 - The full clean every `clean_every` seconds is not done; it is done at the first screen write after quiet time.
 
 **Show now** works at any time. When its extra turn ends, the quiet picture is drawn again; in a window the next plugin is shown, and with `update_every` it stays until the next change.
@@ -83,7 +85,7 @@ Note: **Show now** on a plugin without a picture (paused after failures, or its 
 - **After 3 failures in a row** the plugin is left out for 30 minutes, and the web interface shows a warning. If its first update after that fails too, it is left out for another 30 minutes.
 - **A plugin with nothing to show** is skipped. That is not a failure.
 - **When nothing can be shown because plugins are failing,** the [`default`](../plugins/default.md) plugin shows how many are not working.
-- **A failed screen write** is tried again at the next update of the plugin on screen; in quiet time, or in a window with `update_every`, after 2 minutes at the latest.
+- **A failed screen write** is tried again at the next update of the plugin on screen; for a picture that quiet time or `update_every` keeps on the screen, after 2 minutes at the latest.
 
 ## Start, the fallback clock and reloads
 
