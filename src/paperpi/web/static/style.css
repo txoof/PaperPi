@@ -623,3 +623,10 @@ a.button { display: inline-block; text-decoration: none; font-size: 0.95rem; pad
 .sec input[type="time"] { width: 8rem; padding: 0.3rem 0.4rem; margin: 0; }
 .sec .wrong input[type="time"] { border: 2px solid var(--bad); }
 #quiet-fields .field:first-child { border-top: 1px solid var(--line); }
+.windows li { flex-wrap: wrap; }
+.windows span { flex: 1 1 16rem; }
+.order-list { list-style: none; margin: 0; padding: 0; }
+.order-list li { display: flex; gap: 0.5rem; align-items: center; padding: 0.15rem 0; }
+.order-list label { flex: 1; }
+.order-list .handle { display: block; position: static; width: auto; border: 0; background: none;
+  cursor: grab; touch-action: none; user-select: none; }

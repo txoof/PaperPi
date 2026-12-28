@@ -8,6 +8,7 @@
     waitForRestart();
     screenType();
     quietFields();
+    windowFields();
     var form = document.getElementById("system-form");
     if (!form) return;
     var saved = JSON.parse(form.dataset.saved || "{}");
@@ -175,6 +176,36 @@
     function show() { fields.hidden = !on.checked; }
     on.addEventListener("change", show);
     show();
+  }
+
+  // A time window: the plugin list only shows with "Only these", and its order can be
+  // changed by dragging or with the arrows. The ticked plugins are sent in page order.
+  function windowFields() {
+    var list = document.getElementById("window-plugins");
+    if (!list) return;
+    var only = document.getElementById("window-only");
+    function show() { list.hidden = !only.checked; }
+    only.form.addEventListener("change", show);
+    show();
+    // A number typed or a unit chosen: that is what the visitor wants.
+    ["every", "unit"].forEach(function (name) {
+      only.form.elements[name].addEventListener("input", function () {
+        only.form.querySelector('[name="turns"][value="every"]').checked = true;
+      });
+    });
+    list.querySelectorAll("[hidden]").forEach(function (el) { el.hidden = false; });
+    list.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-move]");
+      if (!button) return;
+      var row = button.closest("li");
+      var other = button.dataset.move === "up" ? row.previousElementSibling : row.nextElementSibling;
+      if (!other) return;
+      list.insertBefore(row, button.dataset.move === "up" ? other : other.nextSibling);
+      button.focus();
+    });
+    if (window.Sortable) {
+      window.Sortable.create(list, { handle: ".handle", animation: 150, forceFallback: true });
+    }
   }
 
   // The facts of the chosen Waveshare model, and the report link for an untested one.

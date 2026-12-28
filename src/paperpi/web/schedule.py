@@ -1,16 +1,18 @@
-"""The schedule on the web interface: the overview on the Screen & system page, and the
-quiet time form of the Change schedule page.
+"""The schedule on the web interface: the overview on the Screen & system page, the quiet
+time form of the Change schedule page, and the pages of the time windows.
 
 - :func:`overview` reads the ``[schedule]`` part of the config file and says it twice: as a
   week of bars (:meth:`~paperpi.schedule.Schedule.at` decides what each part of a day is,
   so a window wins over quiet time) and in words, with what applies now.
 - :func:`quiet_form` gives the form's values, and :func:`with_quiet` checks the sent form
-  and writes it into ``[schedule.quiet]`` (:func:`config_file.set_quiet`). Windows are
-  written in the config file by hand.
+  and writes it into ``[schedule.quiet]`` (:func:`config_file.set_quiet`).
+- :func:`window_form` and :func:`with_window` do the same for one ``[[schedule.window]]``
+  block, a new one or one that is there.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -18,9 +20,9 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from .. import config, plugins
+from .. import config, limits, plugins
 from ..config import folder_name
-from ..schedule import DAYS, ClockTime, QuietTime, Schedule
+from ..schedule import DAYS, ClockTime, QuietTime, Schedule, Window
 from . import config_file, system
 from .plugins import listed
 
@@ -30,6 +32,7 @@ DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 #: A week to draw, from its Monday. The real date does not change what a day looks like.
 _MONDAY = date(2001, 1, 1)
 _DAY = 24 * 60
+_UNITS = {"seconds": 1, "minutes": 60, "hours": 3600}
 
 
 @dataclass(frozen=True)
@@ -182,13 +185,11 @@ class QuietForm:
     """on, from, to, plugin, note."""
     choices: tuple[tuple[str, str], ...]
     """(value, text) of the plugin list, without "The plugin shown last"."""
-    windows: bool
-    """The file has time windows."""
 
 
 def quiet_form(text: str) -> QuietForm:
     """The Change schedule page's values for the config file ``text``."""
-    schedule, quiet = _file_quiet(text)
+    _, quiet = _file_quiet(text)
     current = quiet or {}
     values = {
         "on": "true" if quiet is not None else "false",
@@ -204,14 +205,14 @@ def quiet_form(text: str) -> QuietForm:
             choices.append((values["plugin"], f"{values['plugin']} (not available)"))
         else:
             values["plugin"] = found
-    return QuietForm(values, tuple(choices), bool(schedule.get("window")))
+    return QuietForm(values, tuple(choices))
 
 
 def with_quiet(text: str, sent: Mapping[str, Sequence[str]]) -> str:
     """``text`` with the quiet time of the sent form ``sent``. Raises
     :class:`system.SectionErrors` when a value can't be used and
     :class:`config_file.EditError` when the file can't be changed."""
-    one = {key: (texts[-1] if texts else "").strip() for key, texts in sent.items()}
+    one = _one(sent)
     _, quiet = _file_quiet(text)
     if one.get("on") != "true":
         return config_file.remove_quiet(text)
@@ -247,6 +248,181 @@ def with_quiet(text: str, sent: Mapping[str, Sequence[str]]) -> str:
         if not same:
             changes[key] = None if value == defaults.get(key) else value
     return config_file.set_quiet(text, changes) if changes else text
+
+
+@dataclass(frozen=True)
+class WindowForm:
+    values: dict[str, str]
+    """from, to, which (all, only), turns (normal, every), every, unit."""
+    days: tuple[str, ...]
+    """The ticked days."""
+    rows: tuple[tuple[str, str, bool], ...]
+    """(id, name, ticked) of the plugin list, in the order shown."""
+    mark: str
+    """:func:`config_file.window_mark` of the window; ``""`` for a new one."""
+
+
+def window_form(
+    text: str, index: int | None, sent: Mapping[str, Sequence[str]] | None = None
+) -> WindowForm | None:
+    """The window page's values: of window ``index`` of the config file ``text`` (``None``:
+    a new one), or as ``sent`` before. ``None``: there is no window ``index``."""
+    block: dict[str, Any] = {}
+    mark = ""
+    if index is not None:
+        windows = _file_windows(text)
+        if not 0 <= index < len(windows):
+            return None
+        mark = config_file.window_mark(windows[index])
+        block = windows[index] if isinstance(windows[index], dict) else {}
+    if sent is None:
+        days = block.get("days", DAYS)
+        saved = block.get("plugins")
+        ids = [i for i in saved if isinstance(i, str)] if isinstance(saved, list) else []
+        every = block.get("update_every")
+        number, unit = "", "minutes"
+        # (Not isfinite: it fails for a very large whole number.)
+        if isinstance(every, int | float) and abs(every) <= limits.LONGEST_SETTING:
+            unit = next((u for u in ("hours", "minutes") if every % _UNITS[u] == 0), "seconds")
+            number = f"{every / _UNITS[unit]:.12g}"
+        values = {
+            "from": _clock(block.get("from", "")),
+            "to": _clock(block.get("to", "")),
+            "which": "only" if isinstance(saved, list) else "all",
+            "turns": "normal" if every is None else "every",
+            "every": number,
+            "unit": unit,
+        }
+    else:
+        one = _one(sent)
+        values = {k: one.get(k, "") for k in ("from", "to", "which", "turns", "every", "unit")}
+        mark = one.get("mark", "")
+        days = sent.get("days", ())
+        ids = list(sent.get("plugins", ()))
+    choices = _choices(text)
+    rows: list[tuple[str, str, bool]] = []
+    for saved_id in ids:
+        found = next((c for c in choices if _same_id(c[0], saved_id)), None)
+        if found is None:
+            rows.append((saved_id, f"{saved_id} (not available)", True))
+        else:
+            rows.append((*found, True))
+            choices.remove(found)
+    rows += [(*choice, False) for choice in choices]
+    ticked = tuple(d for d in DAYS if isinstance(days, list | tuple) and d in days)
+    return WindowForm(values, ticked, tuple(rows), mark)
+
+
+def with_window(text: str, index: int | None, sent: Mapping[str, Sequence[str]]) -> str:
+    """``text`` with the sent window form saved as window ``index`` (``None``: a new one).
+    Raises as :func:`with_quiet` does."""
+    one = _one(sent)
+    windows = _file_windows(text)
+    current: dict[str, Any] = {}
+    if index is not None:
+        mark = one.get("mark", "")
+        if not 0 <= index < len(windows) or config_file.window_mark(windows[index]) != mark:
+            raise config_file.ChangedMeanwhile()
+        current = windows[index] if isinstance(windows[index], dict) else {}
+    errors: dict[str, str] = {}
+    days = [d for d in DAYS if d in sent.get("days", ())]
+    if not days:
+        errors["days"] = "tick at least one day"
+    times = {key: _clock(one.get(key, "")) for key in ("from", "to")}
+    for key, value in times.items():
+        if not value:
+            errors[key] = 'must be a time such as "07:30"'
+    if times["from"] and times["from"] == times["to"]:
+        errors["to"] = "from and to are the same time"
+
+    saved = current.get("plugins")
+    before = [i for i in saved if isinstance(i, str)] if isinstance(saved, list) else []
+    chosen: str | list[str] = "all"
+    if one.get("which") != "all":
+        chosen = list(dict.fromkeys(sent.get("plugins", ())))
+        allowed = [*before, *(i for i, _ in _choices(text))]
+        if not chosen:
+            errors["plugins"] = "tick at least one plugin, or choose All plugins"
+        elif not all(any(_same_id(i, a) for a in allowed) for i in chosen):
+            errors["plugins"] = "choose only plugins from the list"
+
+    seconds: float | None = None
+    if one.get("turns") != "normal":
+        try:
+            seconds = float(one.get("every", "").replace(",", ".")) * _UNITS[one.get("unit", "")]
+        except (ValueError, KeyError):
+            seconds = math.nan
+        if not math.isfinite(seconds):
+            errors["every"] = "must be a number"
+        elif seconds < limits.SHORTEST_UPDATE_EVERY:
+            errors["every"] = "must be at least 60 seconds"
+        elif seconds > limits.LONGEST_SETTING:
+            errors["every"] = "must be at most 7 days"
+        else:
+            seconds = round(seconds, 6)
+            seconds = int(seconds) if seconds.is_integer() else seconds
+
+    if not {"days", "from", "to"} & errors.keys():
+        new_window = Window.model_validate(times | {"days": days, "plugins": "all"})
+        for number, block in enumerate(windows):
+            if number == index:
+                continue
+            try:
+                other = Window.model_validate(block)
+            except ValidationError:
+                raise config_file.EditError(
+                    f"Window {number + 1} in the config file has an error. Fix the file first."
+                ) from None
+            if new_window.overlaps(other):
+                when = _days([DAYS.index(d) for d in other.days])
+                when = "every day" if when == "Every day" else when
+                errors["from"] = (
+                    f"overlaps window {number + 1} ({_times(other)}, {when}); "
+                    "change the days or times"
+                )
+                break
+    if errors:
+        raise system.SectionErrors(errors, one)
+
+    every_day = len(days) == len(DAYS)
+    new = {
+        "days": None if every_day else days,
+        **times,
+        "plugins": chosen,
+        "update_every": seconds,
+    }
+    if index is None:
+        return config_file.add_window(text, new)
+    # Unchanged settings keep their lines as written.
+    old_days = current.get("days", DAYS)
+    same = {
+        "days": isinstance(old_days, list | tuple) and sorted(map(str, old_days)) == sorted(days),
+        "from": _clock(current.get("from", "")) == times["from"],
+        "to": _clock(current.get("to", "")) == times["to"],
+        "plugins": saved == chosen
+        or (
+            isinstance(saved, list)
+            and isinstance(chosen, list)
+            and len(before) == len(saved) == len(chosen)
+            and all(map(_same_id, before, chosen))
+        ),
+        "update_every": current.get("update_every") == seconds,
+    }
+    changes = {key: value for key, value in new.items() if not same[key]}
+    return config_file.set_window(text, index, one["mark"], changes) if changes else text
+
+
+def _one(sent: Mapping[str, Sequence[str]]) -> dict[str, str]:
+    """The last value of each sent setting."""
+    return {key: (texts[-1] if texts else "").strip() for key, texts in sent.items()}
+
+
+def _file_windows(text: str) -> list[Any]:
+    """The ``[[schedule.window]]`` blocks as the file has them."""
+    windows = _file_quiet(text)[0].get("window", [])
+    if not isinstance(windows, list):
+        raise config_file.UnknownScheduleForm()
+    return windows
 
 
 def _file_quiet(text: str) -> tuple[dict[str, Any], dict[str, Any] | None]:

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% set logged_in = true %}
+{% set page = "system" %}
+{% block title %}Remove window {{ index + 1 }} · PaperPi{% endblock %}
+{% block main %}
+<p class="crumbs"><a href="/system/schedule">← Change schedule</a></p>
+<h1>Remove window {{ index + 1 }}?</h1>
+<p>{{ text }}</p>
+<form method="post" action="/system/schedule/window/{{ index }}/remove">
+  <input type="hidden" name="mark" value="{{ mark }}">
+  <button type="submit">Remove</button>
+  <a href="/system/schedule">Cancel</a>
+</form>
+{% endblock %}

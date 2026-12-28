@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% set logged_in = true %}
+{% set page = "system" %}
+{% set title = "Add a time window" if index is none else "Window " ~ (index + 1) %}
+{% block title %}{{ title }} · PaperPi{% endblock %}
+{% from "_label.html" import label with context %}
+
+{% block head %}<script src="/static/Sortable.min.js" defer></script>
+<script src="/static/system.js" defer></script>{% endblock %}
+
+{% block main %}
+<p class="crumbs"><a href="/system/schedule">← Change schedule</a></p>
+<h1>{{ title }}</h1>
+{% if problem %}<p class="problem">{{ problem|sentence }}</p>{% endif %}
+{% set values = form["values"] %}
+<form method="post" action="/system/schedule/window/{{ "new" if index is none else index }}">
+<input type="hidden" name="mark" value="{{ form.mark }}">
+<section class="sec"><div class="sec-body">
+  <div class="field{% if errors.days %} wrong{% endif %}">
+    {{ label("days", "Days") }}
+    <div class="ctl"><div class="unit" role="group" aria-labelledby="name-days">
+      {% for value, text in days %}
+      <label class="check"><input type="checkbox" name="days" value="{{ value }}"
+        {%- if value in form.days %} checked{% endif %}> {{ text }}</label>
+      {% endfor %}
+    </div></div>
+  </div>
+  {% for key, name in (("from", "From"), ("to", "To")) %}
+  <div class="field{% if errors[key] %} wrong{% endif %}">
+    {{ label(key, name, "The next day, if earlier than From." if key == "to" else "") }}
+    <div class="ctl"><input type="time" name="{{ key }}" value="{{ values[key] }}"
+      aria-labelledby="name-{{ key }}"></div>
+  </div>
+  {% endfor %}
+  <div class="field{% if errors.plugins %} wrong{% endif %}">
+    {{ label("plugins", "Plugins") }}
+    <div class="ctl" role="radiogroup" aria-labelledby="name-plugins">
+      <label class="check"><input type="radio" name="which" value="all"
+        {%- if values.which != "only" %} checked{% endif %}> All plugins</label>
+      <label class="check"><input type="radio" name="which" value="only" id="window-only"
+        {%- if values.which == "only" %} checked{% endif %}> Only these, in this order</label>
+      <ul class="order-list" id="window-plugins">
+        {% for value, text, ticked in form.rows %}
+        <li><span class="handle" aria-hidden="true" hidden>⠿</span>
+          <label class="check"><input type="checkbox" name="plugins" value="{{ value }}"
+            {%- if ticked %} checked{% endif %}> {{ text }}</label>
+          <button type="button" class="quiet" data-move="up" aria-label="Move {{ text }} up" hidden>↑</button>
+          <button type="button" class="quiet" data-move="down" aria-label="Move {{ text }} down" hidden>↓</button></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  <div class="field{% if errors.every %} wrong{% endif %}">
+    {{ label("every", "Screen changes") }}
+    <div class="ctl" role="radiogroup" aria-labelledby="name-every">
+      <label class="check"><input type="radio" name="turns" value="normal"
+        {%- if values.turns != "every" %} checked{% endif %}> Normal turns: each plugin stays for
+        its own display time</label>
+      <div class="unit">
+        <label class="check"><input type="radio" name="turns" value="every"
+          {%- if values.turns == "every" %} checked{% endif %}> A new plugin every</label>
+        <input type="text" inputmode="decimal" name="every" value="{{ values.every }}" aria-label="Number">
+        <select name="unit" aria-label="Unit">
+          {% for unit in ("seconds", "minutes", "hours") %}
+          <option{% if values.unit == unit %} selected{% endif %}>{{ unit }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+  </div>
+  <div class="buttons"><button type="submit">Save</button><a href="/system/schedule">Cancel</a>
+    {% if index is not none %}<a href="/system/schedule/window/{{ index }}/remove">Remove this window…</a>{% endif %}</div>
+</div></section>
+</form>
+{% endblock %}

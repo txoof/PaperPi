@@ -45,7 +45,10 @@ Address            What it does
                    ``/system/screen/undo`` and ``/system/screen/back`` put back the
                    screen in use or the previous one), ``/system/restart`` restarts
                    PaperPi when it runs as a service; ``/system/schedule`` Change
-                   schedule… (quiet time; applies at once); ``/system/web/keep`` keeps new
+                   schedule… (quiet time and the list of time windows; applies at once),
+                   ``/system/schedule/window/new`` adds a window,
+                   ``/system/schedule/window/<i>`` changes and ``.../<i>/remove``
+                   removes window i (counted from 0); ``/system/web/keep`` keeps new
                    web settings on trial and ``/system/web/back`` goes back to the old
                    ones (the box on every page; ``/warnings/web-seen`` hides the note
                    that it went back)
@@ -92,6 +95,7 @@ from . import schedule as schedule_web
 from .auth import COOKIE_SECONDS, Auth, new_cookie
 from .config_file import EditError, UnknownForm, fingerprint, kept_path, saved_here
 from .config_file import read as read_config
+from .config_file import remove_window as remove_window_block
 from .forms import Read, fields, form_texts, sections
 from .helpers import Searcher, SearchFailed, language
 from .home import Controls, Now, Snapshots, card_key, cards, now_part
@@ -959,10 +963,13 @@ def create_app(
         )
 
     def schedule_page(request: Request, status: int = 200, wrong=None, problem=None):
+        found = overview = None
         try:
-            found = schedule_web.quiet_form(read_config(editor.path)[1])
+            text = read_config(editor.path)[1]
+            overview = schedule_web.overview(text, schedule_web.clock())
+            found = schedule_web.quiet_form(text)
         except EditError as error:
-            found, problem = None, problem or str(error)
+            problem = problem or str(error)
         if found is not None and wrong is not None:
             found.values.update(wrong.values)
         return page(
@@ -970,9 +977,46 @@ def create_app(
             "schedule.html",
             status,
             form=found,
+            schedule=overview,
             errors=wrong.errors if wrong is not None else {},
             problem=problem,
         )
+
+    def schedule_saved(hand_edits: bool) -> RedirectResponse:
+        query = urlencode({"done": "schedule"} | ({"hand": "1"} if hand_edits else {}))
+        return RedirectResponse(f"/system?{query}#schedule", status_code=303)
+
+    def window_page(request: Request, index: int | None, status: int = 200, wrong=None, sent=None):
+        try:
+            text = read_config(editor.path)[1]
+            form = schedule_web.window_form(text, index, sent)
+        except EditError as error:
+            return schedule_page(request, 409, problem=str(error))
+        if form is None:
+            return RedirectResponse("/system/schedule", status_code=303)
+        return page(
+            request,
+            "window.html",
+            status,
+            index=index,
+            form=form,
+            days=list(zip(schedule_web.DAYS, schedule_web.DAY_NAMES, strict=True)),
+            errors=wrong.errors if wrong is not None else {},
+            problem=str(wrong) if wrong is not None else None,
+        )
+
+    async def save_window(request: Request, index: int | None) -> Response:
+        form = await request.form()
+        sent = {k: [str(v) for v in form.getlist(k)] for k in form}
+        try:
+            hand_edits = await run_in_threadpool(
+                editor.change, lambda text: schedule_web.with_window(text, index, sent)
+            )
+        except system.SectionErrors as error:
+            return window_page(request, index, 400, error, sent)
+        except EditError as error:
+            return schedule_page(request, 409, problem=str(error))
+        return schedule_saved(hand_edits)
 
     def can_restart() -> bool:
         """PaperPi can restart itself only as a service: systemd starts it again."""
@@ -1157,8 +1201,47 @@ def create_app(
             return schedule_page(request, 400, error, str(error))
         except EditError as error:
             return schedule_page(request, 409, problem=str(error))
-        query = urlencode({"done": "schedule"} | ({"hand": "1"} if hand_edits else {}))
-        return RedirectResponse(f"/system?{query}#schedule", status_code=303)
+        return schedule_saved(hand_edits)
+
+    @app.get("/system/schedule/window/new", response_class=HTMLResponse)
+    def new_window_page(request: Request):
+        return window_page(request, None)
+
+    @app.post("/system/schedule/window/new", response_class=HTMLResponse)
+    async def add_window(request: Request):
+        return await save_window(request, None)
+
+    @app.get("/system/schedule/window/{index}", response_class=HTMLResponse)
+    def edit_window_page(request: Request, index: int):
+        return window_page(request, index)
+
+    @app.post("/system/schedule/window/{index}", response_class=HTMLResponse)
+    async def edit_window(request: Request, index: int):
+        return await save_window(request, index)
+
+    @app.get("/system/schedule/window/{index}/remove", response_class=HTMLResponse)
+    def remove_window_page(request: Request, index: int):
+        try:
+            text = read_config(editor.path)[1]
+            form = schedule_web.window_form(text, index)
+        except EditError as error:
+            return schedule_page(request, 409, problem=str(error))
+        if form is None:
+            return RedirectResponse("/system/schedule", status_code=303)
+        lines = schedule_web.overview(text, schedule_web.clock()).lines
+        words = next(
+            (line.text for line in lines if line.number == index + 1),
+            f"{form.values['from']} to {form.values['to']}",
+        )
+        return page(request, "window_remove.html", index=index, mark=form.mark, text=words)
+
+    @app.post("/system/schedule/window/{index}/remove", response_class=HTMLResponse)
+    def remove_window(request: Request, index: int, mark: str = Form("")):
+        try:
+            hand_edits = editor.change(lambda text: remove_window_block(text, index, mark))
+        except EditError as error:
+            return schedule_page(request, 409, problem=str(error))
+        return schedule_saved(hand_edits)
 
     @app.get("/system/screen", response_class=HTMLResponse)
     def change_screen_page(request: Request):

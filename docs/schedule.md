@@ -4,7 +4,11 @@ A schedule is optional: without one, your plugins take turns at all times, as de
 
 ## Rest at night
 
-On the web interface, open **Screen & system** and press **Change schedule…**. Tick **Quiet time**, choose the times and press **Save**. The **Schedule** part of Screen & system shows the whole week. In the config file, the same is:
+On the web interface, open **Screen & system** and press **Change schedule…**. Tick **Quiet time**, choose the times and press **Save**. The **Schedule** part of Screen & system shows the whole week.
+
+![The Change schedule page](images/web/change-schedule-light.png)
+
+In the config file, the same is:
 
 ```toml
 [schedule.quiet]
@@ -54,7 +58,11 @@ update_every = 3600
 
 ## Windows
 
-A window is a `[[schedule.window]]` block (two brackets), one for each time of day.
+On the web interface, open **Screen & system**, press **Change schedule…** and then **Add a time window…**. Choose the days, the times, the plugins (and their order) and how often the screen changes, then press **Save**. Each window in the list can be changed with **Edit** or taken out with **Remove…**.
+
+![The page of a time window](images/web/schedule-window-light.png)
+
+In the config file, a window is a `[[schedule.window]]` block (two brackets), one for each time of day.
 
 - `from` and `to`: 24-hour times in quotes.
 - `plugins`: the ids of the plugins that take turns, in that order, or `"all"`.
@@ -83,4 +91,4 @@ Open the plugin's settings page in the web interface and look under **Technical 
 
 ## Saving it
 
-Quiet time can be set on the web interface (**Screen & system**, then **Change schedule…**); a saved change applies at once. Windows are written in the config file, `/etc/paperpi/paperpi.toml`, by hand. Then press **Apply changes** on the web interface's **Review changes** page, or run `sudo paperpi reload`.
+Quiet time and time windows can be set on the web interface (**Screen & system**, then **Change schedule…**); a saved change applies at once. You can also write them in the config file, `/etc/paperpi/paperpi.toml`, by hand. Then press **Apply changes** on the web interface's **Review changes** page, or run `sudo paperpi reload`.
