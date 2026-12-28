@@ -50,7 +50,7 @@ For tests, example pictures and the preview, step 2 is skipped and `sample` is d
 | Field | What it is |
 |---|---|
 | `settings` | the plugin's own settings, already checked |
-| `width`, `height` | the size of the picture to draw, in pixels |
+| `width`, `height` | the size of the picture to draw, in pixels. Lay the picture out for these, not for the screen's size: the height of the picture that stays up in the [schedule](schedule.md)'s quiet time is a little less than the screen's, to leave room for the line "Sleeping until 08:00" |
 | `mode` | what the screen can show: black and white, gray levels or colours (an epdlib `ScreenMode`) |
 | `layout` | the name of the layout to draw |
 | `storage` | the plugin's own folder for saved files (see [Storage](#storage)) |

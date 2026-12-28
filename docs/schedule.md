@@ -10,7 +10,7 @@ from = "23:00"
 to = "07:00"
 ```
 
-From 23:00 to 07:00 the screen keeps one picture: the one of the plugin shown last. Only alerts and music players change it (see [Quiet time](#quiet-time)).
+From 23:00 to 07:00 the screen keeps one picture: the one of the plugin shown last, with the line "Sleeping until 07:00" under it. Only alerts and music players change it (see [Quiet time](#quiet-time)).
 
 !!! warning "A clock in quiet time shows the wrong time"
     The picture does not change, so a clock or departure times left on the screen are soon wrong. Name a plugin whose picture can stay up for hours: add `plugin = "moon"` under `[schedule.quiet]`, with the id of your own plugin.
@@ -25,6 +25,7 @@ You only write down what should differ from normal. Replace the ids with your ow
 from = "21:00"
 to = "09:00"
 plugin = "weather-later"    # the picture that stays up; optional
+note = "bottom"             # "Sleeping until ..." at the "bottom", the "top", or "off"
 
 # Weekday mornings: a new plugin every 3 minutes
 [[schedule.window]]
@@ -63,6 +64,7 @@ Music and alerts appear at once, without being listed. Two windows may not overl
 ## Quiet time
 
 - `plugin` is drawn once at the start and stays up. Without it, the plugin shown last stays. It has to be a plugin that takes turns (level `rotation`).
+- The picture says when quiet time ends, e.g. "Sleeping until 08:00". `note` says where: `"bottom"` (if you leave it out), `"top"`, or `"off"` for no line. It is white text on a black strip. The plugin draws a little lower to make room, so nothing is covered. Music, alerts, and the pictures PaperPi shows when no plugin has anything (such as the small clock) don't have the line.
 - Alerts still appear. When an alert ends, the quiet picture comes back.
 - Music players also appear in quiet time: while music plays, its plugin is on the screen and shows each new song. When the music stops, the quiet picture comes back.
 - To keep a music player off the screen at night, open its settings page, open **Time limit, alerts, storage, quiet time**, untick `show_in_quiet_time` and save. In the config file it is `show_in_quiet_time = false` in that plugin's `[[plugin]]` block. Only some plugins have this setting, and it only works at level `interrupt`; every other interrupt plugin waits until quiet time ends.
@@ -71,7 +73,7 @@ All settings are in the [Settings reference](settings.md#schedule).
 
 ## Plugins get new data only when needed
 
-With a schedule, a plugin gets new data only when its picture could be shown: while it takes turns, or shortly before the screen changes to it. In quiet time, only alerts and the music players that may appear are checked. Every plugin still gets new data once when PaperPi starts. So a plugin's picture on the web interface may be hours old.
+With a schedule, a plugin gets new data only when its picture could be shown: while it takes turns, or shortly before the screen changes to it. For the picture with the line, the plugin gets new data once: just before quiet time when `plugin` names it, else when quiet time starts. In quiet time, only alerts and the music players that may appear are checked. Every plugin still gets new data once when PaperPi starts. So a plugin's picture on the web interface may be hours old.
 
 ## Where to find a plugin's id
 

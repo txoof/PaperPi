@@ -69,6 +69,11 @@ class QuietTime(_Span):
         description="The id of the plugin whose picture stays up; it is drawn once, when quiet "
         "time starts. Leave it out for the plugin shown last",
     )
+    note: Literal["bottom", "top", "off"] = Field(
+        "bottom",
+        description='Where the picture that stays up says when quiet time ends ("Sleeping until '
+        '07:00"): "bottom", "top" or "off"',
+    )
 
 
 class Window(_Span):

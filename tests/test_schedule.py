@@ -2,11 +2,12 @@
 scheduler shows (with the fake clock of test_scheduler; its day is Monday 5 October 2026,
 starting at 10:00)."""
 
+import itertools
 from datetime import datetime, timedelta
 
 import pytest
 
-from paperpi import config
+from paperpi import config, scheduler
 from paperpi.schedule import NORMAL
 
 from .test_scheduler import Sim, alert, between, interrupt, make_config, rotation
@@ -14,9 +15,9 @@ from .test_scheduler import Sim, alert, between, interrupt, make_config, rotatio
 HOUR = 3600
 
 
-def quiet(start, end, plugin=None):
+def quiet(start, end, plugin=None, note="off"):
     named = f'plugin = "{plugin}"\n' if plugin else ""
-    return f'[schedule.quiet]\nfrom = "{start}"\nto = "{end}"\n{named}'
+    return f'[schedule.quiet]\nfrom = "{start}"\nto = "{end}"\nnote = "{note}"\n{named}'
 
 
 def window(start, end, plugins='"all"', **more):
@@ -795,3 +796,307 @@ def test_in_quiet_time_reload_refresh_and_try_again_update_one_plugin(tmp_path):
     expected = {"a": [1], "b": [1, 1001], "c": [1, 2001]}
     expected[on_screen].append(3001)
     assert {n: sim.updates.times(n) for n in "abc"} == expected
+
+
+# The line "Sleeping until 12:00" on the picture that stays up. The fake screen marks a
+# picture with the line at the bottom with "*", and at the top with "^".
+
+
+def noted(plugin=None, start="10:05", end="12:00", note="bottom"):
+    return quiet(start, end, plugin, note)
+
+
+def quiet_fetches(sim):
+    """The updates for the quiet picture: the ones drawn lower than the screen."""
+    return [
+        (t, name)
+        for (t, name), context in zip(sim.updates.calls, sim.updates.contexts, strict=True)
+        if context.height < sim.scheduler.display.layout_size[1]
+    ]
+
+
+def note_texts(monkeypatch):
+    texts = []
+    add = scheduler.add_note
+
+    def record(picture, **more):
+        texts.append(more["text"])
+        image = add(picture, **more)
+        # The fake screen is too narrow for the time: one dot for each text instead.
+        image.putpixel((image.width // 2, image.height - 1), 100 + len(set(texts)))
+        return image
+
+    monkeypatch.setattr(scheduler, "add_note", record)
+    return texts
+
+
+@pytest.mark.parametrize(("place", "mark"), [("bottom", "*"), ("top", "^")])
+def test_the_named_plugin_is_drawn_once_with_the_line(tmp_path, monkeypatch, place, mark):
+    texts = note_texts(monkeypatch)
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted("b", note=place))
+    sim.run(until=2 * HOUR - 1)
+    assert late(sim) == [(300, f"B{mark}")]
+    assert quiet_fetches(sim) == [(241, "b")] and texts == ["Sleeping until 12:00"]
+
+
+def test_without_a_name_the_plugin_shown_last_is_updated_once_more(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted())
+    sim.run(until=2 * HOUR - 1)
+    assert late(sim) == [(301, "A*")] and quiet_fetches(sim) == [(301, "a")]
+
+
+def test_the_named_plugin_is_fetched_only_once_for_quiet_time(tmp_path):
+    before = window("10:10", "10:30", '["a"]', update_every=600)
+    sim = abc(tmp_path, before + noted("b", "10:30", "14:00"), names="ab")
+    sim.run(until=4 * HOUR - 100)
+    assert fetched(sim, "b", 700) == [1741]
+    assert late(sim, 1800) == [(1800, "b1741*")]
+
+
+@pytest.mark.parametrize(
+    ("named", "expected"), [("b", [(360, "B"), (440, "B*")]), (None, [(500, "A*")])]
+)
+def test_the_screen_waits_a_minute_for_a_slow_quiet_picture(tmp_path, named, expected):
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted(named))
+    sim.clock.duration = lambda context: 200 if context.height < 30 else 1
+    sim.run(until=2 * HOUR - 1)
+    assert late(sim) == expected and len(quiet_fetches(sim)) == 1
+
+
+@pytest.mark.parametrize("outcome", ["fail", "nothing"])
+def test_a_quiet_picture_that_fails_once_arrives_later(tmp_path, outcome):
+    before = window("10:10", "10:30", '["a"]', update_every=600)
+    sim = abc(tmp_path, before + noted("b", "10:30", "14:00"), names="ab")
+    sim.plan(b=lambda t: outcome if 1700 < t < 1750 else f"b{t:.0f}")
+    sim.run(until=3 * HOUR)
+    assert quiet_fetches(sim) == [(1741, "b"), (1772, "b")]
+    assert late(sim, 1800) == [(1800, "b1772*")]
+
+
+def test_a_quiet_plugin_that_keeps_failing_leaves_the_screen(tmp_path):
+    before = window("10:10", "10:30", '["a"]', update_every=600)
+    sim = abc(tmp_path, before + noted("b", "10:30", "14:00"), names="ab")
+    sim.plan(b=lambda t: "fail" if t > 1000 else "B")
+    sim.run(until=1800 + 1000)
+    assert [t for t, _ in quiet_fetches(sim)] == [1741, 1772, 1803]  # then left out
+    assert late(sim, 1800) == []
+
+
+@pytest.mark.parametrize("on", [None, False])
+def test_music_playing_when_quiet_time_with_the_line_starts(tmp_path, on):
+    sim = sim_with(tmp_path, rotation("a"), music(on=on), schedule=noted())
+    sim.plan(m=between(200, 5000, "SONG"))
+    sim.run(until=2 * HOUR - 1)
+    # A music player that may be shown stays up without a line, which comes when it stops.
+    [(when, label)] = late(sim)
+    assert label == "A*" and (when > 5000 if on is None else when == 301)
+
+
+@pytest.mark.parametrize("event", ["music", "alert", "show_now", "skip", "skip_music"])
+def test_the_picture_with_the_line_comes_back_without_a_fetch(tmp_path, event):
+    blocks = (rotation("a"), rotation("b"), music(), alert("leak"))
+    sim = sim_with(tmp_path, *blocks, schedule=noted("b"))
+    playing = event in ("music", "skip_music")
+    sim.plan(
+        m=between(1000, 3000 if event == "skip_music" else 1500, "SONG") if playing else "nothing"
+    )
+    sim.plan(leak=between(1000, 1500, "alert:leak") if event == "alert" else "nothing")
+    if event == "show_now":
+        sim.at(1000, sim.scheduler.show_now, "a")
+    elif event.startswith("skip"):
+        sim.at(1200, sim.scheduler.skip)
+    sim.run(until=2500)
+    between_them = {"music": ["SONG"], "alert": ["alert:leak"], "show_now": ["A"], "skip": []}
+    between_them["skip_music"] = ["SONG"]
+    back = [] if event == "skip" else ["B*"]
+    assert [label for _, label in late(sim, 900)] == between_them[event] + back
+    assert len(quiet_fetches(sim)) == 1
+
+
+def test_refresh_draws_the_picture_with_the_line_again_in_full(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted("b"))
+    sim.plan(b=stamp("b"))
+    sim.at(1000, sim.scheduler.refresh)
+    sim.run(until=2000)
+    assert late(sim)[-1] == (1001, "b1001*")
+    assert [t for t, _ in quiet_fetches(sim)] == [241, 1001]
+    assert sim.screen.clears[-1] == 1001 and not sim.screen.fast[-1]
+
+
+def test_a_failed_refresh_keeps_the_picture_with_the_line(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), music(), schedule=noted("b"))
+    sim.plan(b=lambda t: "B" if t < 900 else "fail", m=between(2000, 2500, "SONG"))
+    sim.at(1000, sim.scheduler.refresh)
+    sim.run(until=3000)
+    assert [label for _, label in late(sim)] == ["B*", "SONG", "B*"]
+    assert len(quiet_fetches(sim)) == 2
+
+
+@pytest.mark.parametrize(
+    ("blocks", "schedule", "label", "text"),
+    [
+        (("a", "b"), noted("a"), "A*", "Sleeping until 12:00"),  # another plugin
+        (("a", "b"), noted("b", note="top"), "B^", "Sleeping until 12:00"),
+        (("a", "b"), noted("b", end="13:00"), "B*", "Sleeping until 13:00"),
+        (("a", "b"), "rotation = 90\n" + noted("b"), "B<", "Sleeping until 12:00"),
+        (("a", "b"), noted("b", note="off"), "B", None),
+    ],
+)
+def test_a_reload_draws_the_quiet_picture_again(
+    tmp_path, monkeypatch, blocks, schedule, label, text
+):
+    texts = note_texts(monkeypatch)
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted("b"))
+    sim.next_config = make_config(*map(rotation, blocks), display=schedule)
+    sim.at(1000, sim.scheduler.reload)
+    sim.run(until=2000)
+    assert sim.shown[-1] == label and late(sim, 900)[0][0] <= 1002
+    assert texts[1:] == ([text] if text else [])
+
+
+def test_a_reload_that_changes_the_quiet_plugin_draws_it_again(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted("b"))
+    sim.next_config = make_config(rotation("a"), rotation("b", refresh=40), display=noted("b"))
+    sim.at(1000, sim.scheduler.reload)
+    sim.run(until=2000)
+    # The changed plugin's own update first, then the one for the quiet picture.
+    assert quiet_fetches(sim) == [(241, "b"), (1002, "b")]
+
+
+def test_the_line_says_when_a_window_ends_quiet_time(tmp_path, monkeypatch):
+    texts = note_texts(monkeypatch)
+    schedule = noted("a") + window("11:00", "11:30", '["a"]')
+    sim = sim_with(tmp_path, rotation("a"), schedule=schedule)
+    sim.plan(a=stamp("a"))
+    sim.run(until=2 * HOUR - 100)
+    assert texts == ["Sleeping until 11:00", "Sleeping until 12:00"]
+
+
+@pytest.mark.parametrize("named", [None, "b"])
+def test_starting_in_quiet_time_writes_only_the_picture_with_the_line(tmp_path, named):
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted(named, "09:00"))
+    sim.run(until=HOUR)
+    assert sim.shown == ["B*" if named else "A*"] and len(quiet_fetches(sim)) == 1
+
+
+def test_when_quiet_time_ends_the_turns_go_on_without_the_line(tmp_path):
+    blocks = [rotation(name) for name in "abc"]
+    sim = sim_with(tmp_path, *blocks, schedule=noted("b", end="10:30"))
+    sim.run(until=HOUR)
+    after = [label for _, label in late(sim, 1800)]
+    assert after[0] == "C" and not [label for label in after if label.endswith("*")]
+    assert len(quiet_fetches(sim)) == 1
+
+
+def test_two_updates_of_one_plugin_never_run_at_the_same_time(tmp_path):
+    blocks = (rotation("a", refresh=10), rotation("b", refresh=10))
+    sim = sim_with(tmp_path, *blocks, schedule=noted("b"))
+    runs = []
+
+    def duration(context):
+        runs.append((context.storage.name, sim.clock.t, sim.clock.t + 100))
+        return 100
+
+    sim.clock.duration = duration
+    changed = make_config(*blocks, display=noted("b", note="top"))
+    again = make_config(blocks[0], rotation("b", refresh=20), display=noted("b", note="top"))
+    for when, config_then in ((250, changed), (330, again)):
+        sim.at(when, setattr, sim, "next_config", config_then)
+        sim.at(when, sim.scheduler.reload)
+    sim.at(600, sim.scheduler.refresh)
+    sim.at(610, sim.scheduler.show_now, "b")
+    sim.run(until=2000)
+    for name in "ab":
+        times = sorted((start, end) for n, start, end in runs if n == name)
+        assert all(end <= start for (_, end), (start, _) in itertools.pairwise(times))
+    assert sim.shown[-1] == "B^"
+
+
+@pytest.mark.parametrize("start", [1800.0, 1739.313413746415, 2360.999999857473])
+def test_waiting_for_the_quiet_picture_does_not_spin(tmp_path, start):
+    sim = sim_with(tmp_path, rotation("a"), schedule=noted("a", "10:30", "14:00"))
+    sim.clock.duration = lambda context: 200 if context.height < 30 else 1
+    sim.clock.start += timedelta(seconds=start % 1)
+    sim.at(start, sim.scheduler.skip)
+    waits = []
+    wait = sim.clock.wait
+    sim.clock.wait = lambda events, timeout: waits.append(sim.clock.t) or wait(events, timeout)
+    sim.run(until=3000)
+    assert max(waits.count(t) for t in waits) < 10 and sim.shown[-1] == "A*"
+
+
+def test_the_summary_shows_the_quiet_plugin_as_on_screen(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted("b"))
+    sim.run(until=600)
+    summary = sim.scheduler.summary
+    assert summary.on_screen == "b" and summary.next is None
+    assert summary.picture.getpixel((0, summary.picture.height - 1)) in (0, 255)  # the strip
+    assert {p.id: p.status for p in summary.plugins} == {"a": "resting", "b": "on_screen"}
+
+
+def test_the_line_is_at_the_bottom_unless_the_config_says_otherwise():
+    assert parse('[schedule.quiet]\nfrom = "23:00"\nto = "07:00"').schedule.quiet.note == "bottom"
+    with pytest.raises(config.ConfigError, match="'bottom', 'top' or 'off'"):
+        parse(quiet("23:00", "07:00", note="left"))
+
+
+def test_a_failing_quiet_update_is_seen_and_can_be_tried_again(tmp_path):
+    blocks = (rotation("a"), rotation("b", refresh=600))
+    sim = sim_with(tmp_path, *blocks, schedule=noted("b", end="14:00"))
+    sim.plan(b=lambda t: "fail" if 200 < t < 1990 else "B")
+    seen = []
+    sim.at(1900, lambda: seen.append(sim.scheduler.summary.plugins[1]))
+    sim.at(2000, sim.scheduler.try_again, "b")
+    sim.run(until=HOUR)
+    assert seen[0].status == "paused" and "fake failure" in seen[0].error
+    assert seen[0].paused_until is not None
+    assert late(sim, 1000) == [(2001, "B*")]
+    assert sim.scheduler.summary.plugins[1].error is None
+
+
+def test_a_left_out_plugin_is_not_tried_again_for_quiet_time(tmp_path):
+    schedule = noted("b", "10:10", "14:00")
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=schedule)
+    sim.plan(b=lambda t: "fail" if t < 1000 else "B")
+    sim.run(until=HOUR)
+    assert fetched(sim, "b", 0) == [1, 32, 63, 63 + 1800 + 1]
+    assert sim.shown[-1] == "B*"
+
+
+def test_the_line_goes_at_once_when_quiet_time_ends_with_a_slow_update(tmp_path):
+    schedule = noted("a", "10:10", "11:00") + window("11:00", "14:00", '["b"]', update_every=HOUR)
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=schedule)
+    sim.plan(b=stamp("b"))
+    sim.clock.duration = lambda x: 200 if sim.clock.t > 1000 else 1
+    sim.run(until=HOUR + 300)
+    writes = late(sim, HOUR - 100)
+    assert [t for t, _ in writes] == [HOUR, HOUR + 140]
+    assert int(writes[0][1][1:]) < 700 and writes[1][1] == f"b{HOUR + 140}"
+
+
+def test_refresh_twice_in_quiet_time_updates_once(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted("b"))
+    sim.clock.duration = lambda x: 20 if sim.clock.t > 900 else 1
+    for moment in (1000, 1010):
+        sim.at(moment, sim.scheduler.refresh)
+    sim.run(until=2000)
+    assert fetched(sim, "b", 900) == [1020]
+
+
+def test_two_reloads_during_one_update_never_run_two_updates_of_a_plugin(tmp_path):
+    sim = sim_with(tmp_path, rotation("a"), schedule="")
+    running, most = [], []
+
+    def duration(context):
+        now = sim.clock.t
+        running[:] = [end for end in running if end > now] + [now + 50]
+        most.append(len(running))
+        return 50
+
+    sim.clock.duration = duration
+    for moment, refresh in ((10, 40), (20, 50)):
+        new = make_config(rotation("a", refresh=refresh))
+        sim.at(moment, setattr, sim, "next_config", new)
+        sim.at(moment, sim.scheduler.reload)
+    sim.run(until=400)
+    assert max(most) == 1 and len(most) > 2
