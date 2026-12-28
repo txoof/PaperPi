@@ -22,6 +22,11 @@ What each page does is on [Web Interface](../web-interface.md). This page descri
 
 Plugins added later show up without changes to the web code.
 
+## The schedule
+
+- **Screen & system shows the `[schedule]` part** as a week of bars and in words, with what applies now (the Pi's local time). The bars are computed by the same rules the scheduler uses, so a window covers quiet time. When the file has an error, the page links to Warnings instead.
+- **Change schedule** sets `[schedule.quiet]`. Other lines of the file stay as written; switching quiet time off also takes out the comments just above it. A new quiet time takes the place of the commented-out example, when the file has it. Quiet time written in a way the web interface can't change safely is left alone. Windows are written in the config file.
+
 ## Pictures
 
 | Where                    | What it shows                                                                                           |

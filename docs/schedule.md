@@ -4,6 +4,8 @@ A schedule is optional: without one, your plugins take turns at all times, as de
 
 ## Rest at night
 
+On the web interface, open **Screen & system** and press **Change schedule…**. Tick **Quiet time**, choose the times and press **Save**. The **Schedule** part of Screen & system shows the whole week. In the config file, the same is:
+
 ```toml
 [schedule.quiet]
 from = "23:00"
@@ -81,4 +83,4 @@ Open the plugin's settings page in the web interface and look under **Technical 
 
 ## Saving it
 
-The web interface has no page for the schedule yet: write it in the config file, `/etc/paperpi/paperpi.toml`, by hand. Then press **Apply changes** on the web interface's **Review changes** page, or run `sudo paperpi reload`.
+Quiet time can be set on the web interface (**Screen & system**, then **Change schedule…**); a saved change applies at once. Windows are written in the config file, `/etc/paperpi/paperpi.toml`, by hand. Then press **Apply changes** on the web interface's **Review changes** page, or run `sudo paperpi reload`.

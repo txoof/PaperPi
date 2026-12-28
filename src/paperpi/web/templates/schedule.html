@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% set logged_in = true %}
+{% set page = "system" %}
+{% block title %}Change schedule · PaperPi{% endblock %}
+
+{% macro label(key, name, help="") %}
+<div class="lbl"><span id="name-{{ key }}">{{ name }}</span>
+  {%- if help %}<span class="help">{{ help }}</span>{% endif %}
+  {%- if errors[key] %}<p class="problem">{{ errors[key]|sentence }}</p>{% endif %}</div>
+{% endmacro %}
+
+{% block head %}<script src="/static/system.js" defer></script>{% endblock %}
+
+{% block main %}
+<p class="crumbs"><a href="/system">← Screen &amp; system</a></p>
+<h1>Change schedule</h1>
+<p class="lead">Choose when the screen rests. A saved change applies at once.</p>
+{% if problem %}<p class="problem">{{ problem|sentence }}</p>{% endif %}
+
+{% if form %}
+{% set values = form["values"] %}
+<form method="post" action="/system/schedule">
+<section class="sec"><div class="sec-head"><h2>Quiet time</h2>
+  <p>Every day between two times, the screen keeps one picture. Alerts and music players can
+    still change it.</p></div>
+<div class="sec-body">
+  <div class="field">
+    {{ label("on", "Quiet time") }}
+    <div class="ctl">
+      {# A browser sends nothing for a box that is off, so "false" goes first. #}
+      <input type="hidden" name="on" value="false">
+      <label class="check"><input type="checkbox" name="on" id="quiet-on" value="true"
+        {%- if values.on == "true" %} checked{% endif %}> On</label></div>
+  </div>
+  <div id="quiet-fields">
+    {% for key, name in (("from", "From"), ("to", "To")) %}
+    <div class="field{% if errors[key] %} wrong{% endif %}">
+      {{ label(key, name, "The next day, if earlier than From." if key == "to" else "") }}
+      <div class="ctl"><input type="time" name="{{ key }}" value="{{ values[key] }}"
+        aria-labelledby="name-{{ key }}"></div>
+    </div>
+    {% endfor %}
+    <div class="field{% if errors.plugin %} wrong{% endif %}">
+      {{ label("plugin", "Picture that stays up", "Its picture is drawn once and stays up. A clock would soon show the wrong time.") }}
+      <div class="ctl"><select name="plugin" aria-labelledby="name-plugin">
+        <option value="">The plugin shown last</option>
+        {% for value, text in form.choices %}
+        <option value="{{ value }}"{% if values.plugin == value %} selected{% endif %}>{{ text }}</option>
+        {% endfor %}
+      </select></div>
+    </div>
+    <div class="field{% if errors.note %} wrong{% endif %}">
+      {{ label("note", "\"Sleeping until\" line", "Says on the picture when quiet time ends.") }}
+      <div class="ctl"><div class="seg" role="radiogroup" aria-labelledby="name-note">
+        {% for value, text in (("bottom", "At the bottom"), ("top", "At the top"), ("off", "No line")) %}
+        <label><input class="sr-only" type="radio" name="note" value="{{ value }}"
+          {%- if values.note == value %} checked{% endif %}>{{ text }}</label>
+        {% endfor %}
+      </div></div>
+    </div>
+  </div>
+  {% if form.windows %}
+  <p class="help">Time windows are set in the config file for now.
+    <a href="https://txoof.github.io/PaperPi/schedule/" target="_blank" rel="noopener">More about
+    the schedule</a></p>
+  {% endif %}
+  <div class="buttons"><button type="submit">Save</button><a href="/system#schedule">Cancel</a></div>
+</div></section>
+</form>
+{% endif %}
+{% endblock %}

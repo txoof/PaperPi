@@ -6,7 +6,8 @@
   other. :func:`saved_here` tells whether a text is the one the web interface saved last.
 - The plugin changes (:func:`move`, :func:`move_to`, :func:`remove`, :func:`set_enabled`,
   :func:`set_settings`, :func:`add`) work on the file's text, one ``[[plugin]]`` block at a
-  time; :func:`set_display` changes settings in ``[display]`` the same way. The comment
+  time; :func:`set_display`, :func:`set_web` and :func:`set_quiet` change settings in
+  ``[display]``, ``[web]`` and ``[schedule.quiet]`` the same way. The comment
   lines just above a ``[[plugin]]`` line (with a blank line above them) belong to that
   block: they move with it and are removed with it. A comment at the end of a setting's
   line (such as ``enabled =``) is lost when that setting is changed.
@@ -148,6 +149,16 @@ class UnknownWebForm(EditError):
         super().__init__(
             "The web settings in the config file are written in a way the web interface "
             "can't change safely. Make this change in the config file itself."
+        )
+
+
+class UnknownScheduleForm(EditError):
+    """``[schedule]`` is written in a way these functions can't change safely."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The schedule in the config file is written in a way the web interface can't "
+            "change safely. Make this change in the config file itself."
         )
 
 
@@ -366,6 +377,77 @@ def set_web(text: str, values: Mapping[str, Any], defaults: Mapping[str, Any] | 
     return _set_part(text, "web", values, defaults, UnknownWebForm)
 
 
+def set_quiet(text: str, values: Mapping[str, Any]) -> str:
+    """``text`` with settings in ``[schedule.quiet]`` changed, as :func:`set_display` does
+    (``None``: taken out). A file without quiet time gets the part: in place of the
+    commented-out example (``#[schedule.quiet]``) when it has one, else at its end. Raises
+    :class:`UnknownScheduleForm`."""
+    data = load(text)
+    schedule = data.get("schedule", {})
+    if not isinstance(schedule, dict):
+        raise UnknownScheduleForm()
+    if "quiet" not in schedule:
+        text = _with_quiet_part(text, data | {"schedule": schedule | {"quiet": {}}})
+    return _set_part(text, "schedule.quiet", values, None, UnknownScheduleForm)
+
+
+def _with_quiet_part(text: str, expected: dict[str, Any]) -> str:
+    """``text`` with an empty ``[schedule.quiet]`` part."""
+    scan = _scan(text)
+    lines = _ended(scan.lines)
+    newline = _newline(lines)
+    for number, line in enumerate(lines):
+        if number not in scan.in_string and re.match(r"#\s*\[schedule\.quiet\]\s*$", line):
+            new = [*lines[:number], "[schedule.quiet]" + newline, *lines[number + 1 :]]
+            try:
+                # Not when settings further down would become part of quiet time.
+                return _checked("".join(new), expected)
+            except UnknownForm:
+                pass
+    before = "".join(lines)
+    gap = "" if not before or before.endswith(newline * 2) else newline
+    try:
+        return _checked(before + gap + "[schedule.quiet]" + newline, expected)
+    except UnknownForm:
+        raise UnknownScheduleForm() from None
+
+
+def remove_quiet(text: str) -> str:
+    """``text`` without ``[schedule.quiet]`` (and the comments just above it). Everything
+    else stays: the windows, and comments below its last setting (e.g. a window that is
+    commented out). Raises :class:`UnknownScheduleForm`."""
+    data = load(text)
+    schedule = data.get("schedule", {})
+    if not isinstance(schedule, dict):
+        raise UnknownScheduleForm()
+    if "quiet" not in schedule:
+        return text
+    scan = _scan(text)
+    at = [n for n, (_, name) in enumerate(scan.headers) if name == "schedule.quiet"]
+    if len(at) != 1:
+        raise UnknownScheduleForm()
+    plain = [line.rstrip("\r\n") for line in scan.lines]
+    header = scan.headers[at[0]][0]
+    lowest = scan.headers[at[0] - 1][0] + 1 if at[0] else 0
+    start = _comments_above(plain, header, lowest)
+    after = scan.headers[at[0] + 1][0] if at[0] + 1 < len(scan.headers) else len(plain)
+    own = range(header, after)
+    end = 1 + max(n for n in own if plain[n].strip() and not plain[n].lstrip().startswith("#"))
+    if end < len(plain) and not plain[end].strip():
+        end += 1
+    before = scan.lines[:start]
+    while not any(line.strip() for line in plain[end:]) and before and not before[-1].strip():
+        before = before[:-1]
+    left = {key: value for key, value in schedule.items() if key != "quiet"}
+    expected = {key: value for key, value in data.items() if key != "schedule"}
+    if left or any(name == "schedule" for _, name in scan.headers):
+        expected["schedule"] = left
+    try:
+        return _checked("".join([*before, *scan.lines[end:]]), expected)
+    except UnknownForm:
+        raise UnknownScheduleForm() from None
+
+
 def _set_part(
     text: str,
     part: str,
@@ -373,19 +455,30 @@ def _set_part(
     defaults: Mapping[str, Any] | None,
     unknown: type[EditError],
 ) -> str:
+    """``text`` with settings in the part ``[part]`` (e.g. ``schedule.quiet``) changed."""
     data = load(text)
     scan = _scan(text)
     at = [n for n, (_, name) in enumerate(scan.headers) if name == part]
-    if len(at) != 1 or not isinstance(data.get(part), dict):
+    names = part.split(".")
+    current: Any = data
+    for name in names:
+        current = current.get(name) if isinstance(current, dict) else None
+    if len(at) != 1 or not isinstance(current, dict):
         raise unknown()
     header = scan.headers[at[0]][0]
     later = scan.headers[at[0] + 1 :]
     own_end = later[0][0] if later else len(scan.lines)
-    new, settings = _with_values(scan, header, own_end, data[part], values, defaults or {}, unknown)
+    new, settings = _with_values(scan, header, own_end, current, values, defaults or {}, unknown)
     try:
-        return _checked(new, data | {part: settings})
+        return _checked(new, _replaced(data, names, settings))
     except UnknownForm:
         raise unknown() from None
+
+
+def _replaced(data: dict[str, Any], names: list[str], value: Any) -> dict[str, Any]:
+    """``data`` with ``value`` at the part named by ``names``."""
+    first, *rest = names
+    return data | {first: _replaced(data[first], rest, value) if rest else value}
 
 
 def _with_values(

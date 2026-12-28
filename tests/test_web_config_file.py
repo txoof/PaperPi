@@ -372,3 +372,68 @@ def test_windows_line_breaks_keep_the_values():
         "type": "basic_clock",
         "refresh": 120,
     }
+
+
+QUIET = {"from": "22:00", "to": "06:00"}
+
+
+def quiet_of(text):
+    return tomllib.loads(text)["schedule"]["quiet"]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_quiet_time_takes_the_place_of_the_commented_example(newline):
+    text = example.example_config().replace("\n", newline)
+    new = config_file.set_quiet(text, QUIET)
+    help_text = f"https://txoof.github.io/PaperPi/schedule/{newline}[schedule.quiet]{newline}"
+    assert help_text + f'from = "22:00"{newline}to = "06:00"{newline}' in new
+    assert quiet_of(new) == QUIET and new.count("[schedule.quiet]") == 1
+    assert new.count("\n") == new.count(newline)
+    assert "schedule" not in tomllib.loads(config_file.remove_quiet(new))
+
+
+def test_quiet_time_is_added_at_the_end_and_removed_again():
+    text = CONFIG + '# password\npassword_hash = "x"'  # no newline at the end
+    new = config_file.set_quiet(text, QUIET | {"note": "off"})
+    assert new.startswith(text + "\n\n[schedule.quiet]\n")
+    assert quiet_of(new) == QUIET | {"note": "off"}
+    assert config_file.remove_quiet(new) == text + "\n"
+    assert config_file.remove_quiet(text) == text
+
+
+def test_a_schedule_written_as_a_list_is_refused():
+    with pytest.raises(config_file.UnknownScheduleForm):
+        config_file.remove_quiet(CONFIG + '[[schedule]]\n[schedule.quiet]\nfrom = "1:00"\n')
+
+
+def test_removing_quiet_time_keeps_what_is_commented_out_below_it():
+    quiet = '\n[schedule.quiet]\nfrom = "23:00"\n# until the morning\nto = "07:00"\n'
+    below = '\n# My windows\n#[[schedule.window]]\n#from = "08:00"\n'
+    assert config_file.remove_quiet(CONFIG + quiet + below) == CONFIG + below
+    tight = "# mornings\n[[schedule.window]]\n" + 'from = "08:00"\nto = "09:00"\nplugins = "all"\n'
+    assert config_file.remove_quiet(CONFIG + quiet + tight) == CONFIG + "\n" + tight
+    window = '\n[[schedule.window]]\nfrom = "08:00"\nto = "09:00"\nplugins = "all"\n'
+    assert config_file.remove_quiet(CONFIG + quiet + below + window) == CONFIG + below + window
+
+
+def test_the_example_is_not_used_where_settings_would_move_into_quiet_time():
+    text = '#[schedule.quiet]\nconfig_version = 1\n[display]\ntype = "virtual"\n'
+    new = config_file.set_quiet(text, QUIET)
+    assert new.startswith(text) and quiet_of(new) == QUIET
+
+
+@pytest.mark.parametrize(
+    "inline",
+    [
+        '[schedule]\nquiet = { from = "1:00", to = "2:00" }\n',
+        'schedule = { quiet = { from = "1:00", to = "2:00" } }\n',
+        "schedule = {}\n",
+    ],
+)
+def test_an_inline_schedule_is_never_changed(inline):
+    text = inline + CONFIG if inline.startswith("schedule") else CONFIG + inline
+    with pytest.raises(config_file.UnknownScheduleForm):
+        config_file.set_quiet(text, QUIET)
+    if "quiet" in inline:
+        with pytest.raises(config_file.UnknownScheduleForm):
+            config_file.remove_quiet(text)

@@ -44,7 +44,8 @@ Address            What it does
                    ``/system/screen`` Change screen… (used from the next start;
                    ``/system/screen/undo`` and ``/system/screen/back`` put back the
                    screen in use or the previous one), ``/system/restart`` restarts
-                   PaperPi when it runs as a service; ``/system/web/keep`` keeps new
+                   PaperPi when it runs as a service; ``/system/schedule`` Change
+                   schedule… (quiet time; applies at once); ``/system/web/keep`` keeps new
                    web settings on trial and ``/system/web/back`` goes back to the old
                    ones (the box on every page; ``/warnings/web-seen`` hides the note
                    that it went back)
@@ -87,6 +88,7 @@ from ..config import ConfigError, folder_name, read_text
 from ..logbook import Logbook
 from ..plugins import readme as readme_text
 from . import changes, keep, logs, readme, system, warnings
+from . import schedule as schedule_web
 from .auth import COOKIE_SECONDS, Auth, new_cookie
 from .config_file import EditError, UnknownForm, fingerprint, kept_path, saved_here
 from .config_file import read as read_config
@@ -953,6 +955,23 @@ def create_app(
             new_web_here=new_web is not None and system.only_here(new_web),
             addresses=system.ADDRESSES,
             change_password=auth.login and auth.password_hash is not None,
+            schedule=schedule_web.overview(text, schedule_web.clock()) if text else None,
+        )
+
+    def schedule_page(request: Request, status: int = 200, wrong=None, problem=None):
+        try:
+            found = schedule_web.quiet_form(read_config(editor.path)[1])
+        except EditError as error:
+            found, problem = None, problem or str(error)
+        if found is not None and wrong is not None:
+            found.values.update(wrong.values)
+        return page(
+            request,
+            "schedule.html",
+            status,
+            form=found,
+            errors=wrong.errors if wrong is not None else {},
+            problem=problem,
         )
 
     def can_restart() -> bool:
@@ -1122,6 +1141,25 @@ def create_app(
                 return logged_in(request, stored, "/system?done=password")
         return password_page(request, 400, problem)
 
+    @app.get("/system/schedule", response_class=HTMLResponse)
+    def change_schedule_page(request: Request):
+        return schedule_page(request)
+
+    @app.post("/system/schedule", response_class=HTMLResponse)
+    async def change_schedule(request: Request):
+        form = await request.form()
+        sent = {k: [str(v) for v in form.getlist(k)] for k in form}
+        try:
+            hand_edits = await run_in_threadpool(
+                editor.change, lambda text: schedule_web.with_quiet(text, sent)
+            )
+        except system.SectionErrors as error:
+            return schedule_page(request, 400, error, str(error))
+        except EditError as error:
+            return schedule_page(request, 409, problem=str(error))
+        query = urlencode({"done": "schedule"} | ({"hand": "1"} if hand_edits else {}))
+        return RedirectResponse(f"/system?{query}#schedule", status_code=303)
+
     @app.get("/system/screen", response_class=HTMLResponse)
     def change_screen_page(request: Request):
         return screen_page(request)
@@ -1215,6 +1253,7 @@ _SYSTEM_DONE = {
     "web-undone": "Undone: the web interface stays at its current address.",
     "web-kept": "Kept. The web interface stays at this address.",
     "password": "Password changed. Other phones and computers need to log in again.",
+    "schedule": "Schedule saved. PaperPi applies it now.",
 }
 
 

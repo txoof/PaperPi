@@ -7,6 +7,7 @@
   document.addEventListener("DOMContentLoaded", function () {
     waitForRestart();
     screenType();
+    quietFields();
     var form = document.getElementById("system-form");
     if (!form) return;
     var saved = JSON.parse(form.dataset.saved || "{}");
@@ -164,6 +165,16 @@
     type.addEventListener("change", show);
     show();
     waveshareModel();
+  }
+
+  // Change schedule: the other fields only show while quiet time is on.
+  function quietFields() {
+    var on = document.getElementById("quiet-on");
+    if (!on) return;
+    var fields = document.getElementById("quiet-fields");
+    function show() { fields.hidden = !on.checked; }
+    on.addEventListener("change", show);
+    show();
   }
 
   // The facts of the chosen Waveshare model, and the report link for an untested one.
