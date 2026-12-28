@@ -71,7 +71,9 @@
   {% else %}
   <ul class="week-words windows">
     {% for line in schedule.lines if line.kind == "window" %}
-    <li><span><b>{{ line.title }}:</b> {{ line.text }}</span>
+    <li><svg aria-hidden="true"><rect class="part-window color-{{ schedule.colors[line.number - 1] }}"
+        width="100%" height="100%"/><text x="50%" y="75%" text-anchor="middle">{{ line.number }}</text></svg>
+      <span><b>{{ line.title }}:</b> {{ line.text }}</span>
       <a href="/system/schedule/window/{{ line.number - 1 }}"
         aria-label="Edit window {{ line.number }}">Edit</a>
       <a href="/system/schedule/window/{{ line.number - 1 }}/remove"

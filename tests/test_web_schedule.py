@@ -81,6 +81,22 @@ def test_a_window_on_sunday_night_runs_into_monday():
     assert schedule.overview(BASE + window, datetime(2026, 3, 7, 10)).now.endswith("Sun 22:00")
 
 
+def test_windows_that_touch_have_different_colours():
+    def colors(*spans):
+        block = '[[schedule.window]]\nfrom = "{}:00"\nto = "{}:00"\nplugins = "all"\ndays = {}\n'
+        return schedule.overview(BASE + "".join(block.format(*s) for s in spans), NOW).colors
+
+    every = list(DAYS)
+    assert colors(("08", "10", every), ("10", "12", every), ("12", "14", every)) == (0, 1, 2)
+    # The fourth starts where the first one ends.
+    spans = [("08", "10", every), ("12", "13", every), ("14", "15", every), ("10", "11", every)]
+    assert colors(*spans) == (0, 1, 2, 1)
+    # From Sunday night into Monday morning.
+    assert colors(("22", "02", ["sun"]), ("05", "06", every), ("07", "08", every)) == (0, 1, 2)
+    week = [("22", "00", ["sun"]), ("05", "06", every), ("07", "08", every), ("00", "02", ["mon"])]
+    assert colors(*week)[3] != 0
+
+
 def test_an_unknown_plugin_is_left_out_and_a_broken_schedule_says_so():
     window = WINDOW.replace('"Words", "Clock"', '"gone"')
     found = schedule.overview(BASE + QUIET + 'plugin = "gone"\n' + window, NOW)

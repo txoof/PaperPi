@@ -22,7 +22,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from .. import config, limits, plugins
 from ..config import folder_name
-from ..schedule import DAYS, ClockTime, QuietTime, Schedule, Window
+from ..schedule import DAYS, WEEK, ClockTime, QuietTime, Schedule, Window
 from . import config_file, system
 from .plugins import listed
 
@@ -32,6 +32,8 @@ DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 #: A week to draw, from its Monday. The real date does not change what a day looks like.
 _MONDAY = date(2001, 1, 1)
 _DAY = 24 * 60
+#: Window colours in the style sheet (``color-0`` ...).
+_COLORS = 3
 _UNITS = {"seconds": 1, "minutes": 60, "hours": 3600}
 
 
@@ -66,6 +68,8 @@ class Overview:
     """(days, the parts of each of those days); empty without a schedule."""
     lines: tuple[Line, ...] = ()
     now: str = ""
+    colors: tuple[int, ...] = ()
+    """The colour of each window, from 0; see :func:`_colors`."""
 
 
 def overview(text: str, now: datetime) -> Overview:
@@ -108,7 +112,28 @@ def overview(text: str, now: datetime) -> Overview:
         lines.append(Line("window", number, f"Window {number}", text_))
     if any(part.kind == "normal" for _, parts in week for part in parts):
         lines.append(Line("normal", None, "Other times", "every plugin takes turns"))
-    return Overview(week=week, lines=tuple(lines), now=_now(schedule, now))
+    return Overview(
+        week=week,
+        lines=tuple(lines),
+        now=_now(schedule, now),
+        colors=_colors(schedule.windows),
+    )
+
+
+def _colors(windows: Sequence[Window]) -> tuple[int, ...]:
+    """A colour for each window: the colours in turn, but another one when a window that
+    starts where this one ends (or the other way round) has it already."""
+    spans = [[(start % WEEK, end % WEEK) for start, end in w.minutes()] for w in windows]
+    colors: list[int] = []
+    for number, own in enumerate(spans):
+        used = {
+            color
+            for color, other in zip(colors, spans, strict=False)
+            if any(a == d or b == c for a, b in own for c, d in other)
+        }
+        wanted = [(number + n) % _COLORS for n in range(_COLORS)]
+        colors.append(next((c for c in wanted if c not in used), wanted[0]))
+    return tuple(colors)
 
 
 def _week(schedule: Schedule) -> tuple[tuple[str, tuple[Segment, ...]], ...]:

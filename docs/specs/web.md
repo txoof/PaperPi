@@ -24,7 +24,7 @@ Plugins added later show up without changes to the web code.
 
 ## The schedule
 
-- **Screen & system shows the `[schedule]` part** as a week of bars and in words, with what applies now (the Pi's local time). The bars are computed by the same rules the scheduler uses, so a window covers quiet time. When the file has an error, the page links to Warnings instead.
+- **Screen & system shows the `[schedule]` part** as a week of bars and in words, with what applies now (the Pi's local time). The bars are computed by the same rules the scheduler uses, so a window covers quiet time. Windows have one of three colours, and two that touch have different ones. When the file has an error, the page links to Warnings instead.
 - **Change schedule** sets `[schedule.quiet]`. Other lines of the file stay as written; switching quiet time off also takes out the comments just above it. A new quiet time takes the place of the commented-out example, when the file has it. Quiet time written in a way the web interface can't change safely is left alone.
 - **Change schedule also lists the time windows,** each with a page to change or remove it, and adds new ones. Settings left at their default are not written (every day, normal turns). Unchanged settings keep their lines and comments; a changed list written over several lines is written on one line. A window that overlaps another is refused. A form for a window that changed in the file meanwhile saves nothing. Windows written in a way the web interface can't change safely are left alone.
 

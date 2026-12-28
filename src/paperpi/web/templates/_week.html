@@ -8,7 +8,7 @@
   <div class="days">{{ days }}</div>
   <svg height="22">
     {% for part in parts %}
-    <rect class="part-{{ part.kind }}" x="{{ (part.start / 14.4)|round(3) }}%"
+    <rect class="part-{{ part.kind }}{% if part.number %} color-{{ schedule.colors[part.number - 1] }}{% endif %}" x="{{ (part.start / 14.4)|round(3) }}%"
       width="{{ ((part.end - part.start) / 14.4)|round(3) }}%" y="1" height="20"/>
     {% if part.number %}<text x="{{ ((part.start + part.end) / 28.8)|round(3) }}%" y="15"
       text-anchor="middle">{{ part.number }}</text>{% endif %}
@@ -23,7 +23,7 @@
 </div>
 <ul class="week-words">
   {% for line in schedule.lines %}
-  <li><svg aria-hidden="true"><rect class="part-{{ line.kind }}" width="100%" height="100%"/>
+  <li><svg aria-hidden="true"><rect class="part-{{ line.kind }}{% if line.number %} color-{{ schedule.colors[line.number - 1] }}{% endif %}" width="100%" height="100%"/>
     {%- if line.number %}<text x="50%" y="75%" text-anchor="middle">{{ line.number }}</text>{% endif %}</svg>
     <span><b>{{ line.title }}:</b> {{ line.text }}</span></li>
   {% endfor %}
