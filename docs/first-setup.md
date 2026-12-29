@@ -68,4 +68,4 @@ Use the arrows to change the order, or **Change order** to drag the cards. **Sho
 
 If you chose `0` (no screen yet) during the install, or the picture looks wrong, open **Screen & system** in the menu. **Change screen…** sets the kind of screen and its model; [Web Interface](web-interface.md#screen-system) has the details.
 
-That's it: PaperPi now shows your plugins in turn. To keep it up to date: [Update and Uninstall](update.md).
+That's it: PaperPi now shows your plugins in turn. If you want the screen to rest at night, or other plugins at some times of the day: [Resting the Screen and Schedules](schedule.md). To keep it up to date: [Update and Uninstall](update.md).
