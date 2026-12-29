@@ -1308,7 +1308,7 @@ def create_app(
         if controls is None:
             return system_page(request, 409, "PaperPi is not running now, so it can't be stopped.")
         controls.stop()
-        return page(request, "stopping.html")
+        return page(request, "stopping.html", service=can_restart())
 
     @app.post("/logout")
     def logout():

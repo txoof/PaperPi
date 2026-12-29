@@ -405,7 +405,8 @@ def test_a_second_new_screen_keeps_the_one_that_worked(cfg, reloads):
     assert system.previous(cfg.parent) == {"type": "it8951", "model": "9.7", "vcom": -1.9}
 
 
-def test_stop_paperpi_asks_the_scheduler_to_end(cfg, reloads):
+def test_stop_paperpi_asks_the_scheduler_to_end(cfg, reloads, monkeypatch):
+    monkeypatch.setenv("INVOCATION_ID", "1234")  # started as a service
     controls = Controls(Summary(screen="ok"))
     client = make_client(cfg, reloads, VIRTUAL, controls)
     page = client.get("/system").text
@@ -417,6 +418,17 @@ def test_stop_paperpi_asks_the_scheduler_to_end(cfg, reloads):
     assert "PaperPi stops now" in response.text
     assert "sudo systemctl start paperpi" in response.text
     assert controls.stops == 1
+
+
+def test_stop_when_started_by_hand_does_not_name_the_service(cfg, reloads, monkeypatch):
+    monkeypatch.delenv("INVOCATION_ID", raising=False)
+    controls = Controls(Summary(screen="ok"))
+    client = make_client(cfg, reloads, VIRTUAL, controls)
+    page = client.get("/system").text
+    assert "Stop PaperPi…" in page and "systemctl start" not in page
+    response = client.post("/system/stop")
+    assert response.status_code == 200 and controls.stops == 1
+    assert "started by hand" in response.text and "systemctl start" not in response.text
 
 
 def test_stop_without_running_paperpi_is_refused(cfg, reloads):

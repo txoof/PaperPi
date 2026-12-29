@@ -303,8 +303,9 @@
           <button class="go" type="submit">Stop</button></form><a href="/system#pi">Cancel</a></div></div>
       {% else %}
       <div class="buttons"><a class="button" href="/system?stop=1#pi">Stop PaperPi…</a>
-        <span class="help">Stops PaperPi only, not the Pi. Start it again with
-          <code>sudo systemctl start paperpi</code>.</span></div>
+        <span class="help">Stops PaperPi only, not the Pi.
+          {%- if can_restart %} Start it again with <code>sudo systemctl start paperpi</code>.
+          {%- else %} Start it again by hand, with the same command as before.{% endif %}</span></div>
       {% endif %}
     {% endif %}
   </div>
