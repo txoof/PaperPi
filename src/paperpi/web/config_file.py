@@ -708,6 +708,63 @@ def add(text: str, block_text: str) -> str:
     return _checked(new, data | {"plugin": [*plugin_blocks(data), *new_block]})
 
 
+def copy(text: str, index: int, plugin_id: str, new_id: str, name: str) -> str:
+    """``text`` with a copy of plugin block ``index`` right below it.
+
+    The copy keeps every setting and comment inside the block, with a new ID, the given
+    name, and ``enabled = false``. Raises :class:`ChangedMeanwhile` when block ``index`` is
+    not ``plugin_id`` and :class:`UnknownForm` when its settings cannot be copied safely.
+    """
+    data, scan = _check(text, index, plugin_id)
+    block = scan.blocks[index]
+    original = plugin_blocks(data)[index]
+    if not isinstance(original, dict):
+        raise UnknownForm()
+    lines = _ended(scan.lines)
+    newline = _newline(lines)
+    plain = [line.rstrip("\r\n") for line in lines]
+    found: dict[str, int] = {}
+    for n in range(block.header + 1, block.own_end):
+        if n in scan.in_string or "=" not in plain[n]:
+            continue
+        key = plain[n].split("=", 1)[0].strip()
+        if key in ("id", "name", "enabled"):
+            found[key] = n
+    if "id" not in found:
+        raise UnknownForm()
+    copied: list[str] = []
+    for n in range(block.header, block.end):
+        line = lines[n]
+        if n == found.get("id"):
+            copied.append(f"id = {example.toml_value(new_id)}{newline}")
+            if "name" not in found:
+                copied.append(f"name = {example.toml_value(name)}{newline}")
+            if "enabled" not in found:
+                copied.append(f"enabled = false{newline}")
+        elif n == found.get("name"):
+            copied.append(f"name = {example.toml_value(name)}{newline}")
+            if "enabled" not in found:
+                copied.append(f"enabled = false{newline}")
+        elif n == found.get("enabled"):
+            copied.append(f"enabled = false{newline}")
+        else:
+            copied.append(line)
+    while copied and not copied[-1].strip():
+        copied.pop()
+    place = block.end
+    before, after = "".join(lines[:place]), "".join(lines[place:])
+    if not before.endswith(newline * 2):
+        before += newline
+    block_copy = "".join(copied)
+    if after and not after.startswith(newline):
+        block_copy += newline
+    made = dict(original)
+    made.update({"id": new_id, "name": name, "enabled": False})
+    expected = plugin_blocks(data)
+    expected.insert(index + 1, made)
+    return _checked(before + block_copy + after, data | {"plugin": expected})
+
+
 def _check(text: str, index: int, plugin_id: str) -> tuple[dict[str, Any], _Scan]:
     data = load(text)
     scan = _scan(text)

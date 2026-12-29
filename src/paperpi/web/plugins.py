@@ -348,6 +348,39 @@ class PluginEditor:
 
         return self.change(add), made
 
+    def copy(self, index: int, plugin_id: str) -> tuple[bool, str]:
+        """Copy plugin block ``index`` as a new block right below it, shown as
+        ``<old name> (copy)`` and switched off. All settings are copied, also secrets.
+        The copy gets a new ID of the same plugin type, like :meth:`add`.
+
+        Returns whether hand edits applied too (see :meth:`change`) and the new ID. Raises
+        :class:`config_file.EditError` when the block can't be copied.
+        """
+        made = ""
+
+        def duplicate(text: str) -> str:
+            nonlocal made
+            row = _row(_plugin_list(text), index, plugin_id)
+            if not row.type:
+                raise config_file.EditError(
+                    "This plugin can't be copied: its type is missing in the config file."
+                )
+            base = row.name or plugin_id
+            suffix = " (copy)"
+            if len(base) + len(suffix) > 100:
+                base = base[: 100 - len(suffix)].rstrip()
+            name = base + suffix
+            problem = name_problem(name)
+            if problem:
+                raise config_file.EditError(problem)
+            used = _used_ids(text)
+            made = new_id(row.type)
+            while config.folder_name(made) in used:
+                made = new_id(row.type)
+            return config_file.copy(text, index, plugin_id, made, name)
+
+        return self.change(duplicate), made
+
     def suggested_name(self, item: LibraryItem) -> str:
         """A name for a new block of ``item`` that no other plugin is shown with yet:
         "Basic clock", "Basic clock 2", ..."""

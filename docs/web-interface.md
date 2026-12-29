@@ -12,6 +12,7 @@ Every page has a menu at the top (on a phone: one **☰ Menu** button) and a **D
 - **Your plugins:** a card for each plugin, in the order they take turns, as a **List** or a **Grid**. Each card has the plugin's latest picture and its state (on screen now, next, waiting, paused after errors), and:
     - **Show now**: put it on the screen right away.
     - the switch: **On** or **Off**. A plugin with a required setting missing shows **Configuration Required** and can't be switched on yet.
+    - **Copy**: add a second one with the same settings (also passwords and API keys), right below it. The copy is switched off, and its Settings page opens so you can change what differs.
     - **Settings**, **Remove**, and arrows to move it up or down. **Change order** lets you drag the cards instead.
 
 ## Plugin Library
