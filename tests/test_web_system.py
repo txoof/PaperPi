@@ -32,9 +32,13 @@ class Controls:
     def __init__(self, summary: Summary):
         self.summary = summary
         self.restarts = 0
+        self.stops = 0
 
     def restart(self):
         self.restarts += 1
+
+    def stop(self):
+        self.stops += 1
 
 
 @pytest.fixture
@@ -399,6 +403,28 @@ def test_a_second_new_screen_keeps_the_one_that_worked(cfg, reloads):
     client = make_client(cfg, reloads, VIRTUAL, Controls(Summary(screen="paused")))
     client.post("/system/screen", data=IT8951)
     assert system.previous(cfg.parent) == {"type": "it8951", "model": "9.7", "vcom": -1.9}
+
+
+def test_stop_paperpi_asks_the_scheduler_to_end(cfg, reloads):
+    controls = Controls(Summary(screen="ok"))
+    client = make_client(cfg, reloads, VIRTUAL, controls)
+    page = client.get("/system").text
+    assert 'href="/system?stop=1#pi">Stop PaperPi…' in page
+    assert 'action="/system/stop"' in client.get("/system?stop=1").text
+    assert controls.stops == 0  # only asked so far
+    response = client.post("/system/stop")
+    assert response.status_code == 200
+    assert "PaperPi stops now" in response.text
+    assert "sudo systemctl start paperpi" in response.text
+    assert controls.stops == 1
+
+
+def test_stop_without_running_paperpi_is_refused(cfg, reloads):
+    client = make_client(cfg, reloads, VIRTUAL)
+    assert "Stop PaperPi" not in client.get("/system").text
+    response = client.post("/system/stop")
+    assert response.status_code == 409
+    assert "not running now" in response.text
 
 
 def test_restart_only_as_a_service(cfg, reloads, monkeypatch):

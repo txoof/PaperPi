@@ -44,7 +44,8 @@ Address            What it does
                    ``/system/screen`` Change screen… (used from the next start;
                    ``/system/screen/undo`` and ``/system/screen/back`` put back the
                    screen in use or the previous one), ``/system/restart`` restarts
-                   PaperPi when it runs as a service; ``/system/schedule`` Change
+                   PaperPi when it runs as a service, and ``/system/stop`` stops
+                   PaperPi until it is started again; ``/system/schedule`` Change
                    schedule… (quiet time and the list of time windows; applies at once),
                    ``/system/schedule/window/new`` adds a window,
                    ``/system/schedule/window/<i>`` changes and ``.../<i>/remove``
@@ -1301,6 +1302,13 @@ def create_app(
                 request, 409, "PaperPi was not started as a service, so it can't restart itself."
             )
         return restarting(request)
+
+    @app.post("/system/stop", response_class=HTMLResponse)
+    def stop(request: Request):
+        if controls is None:
+            return system_page(request, 409, "PaperPi is not running now, so it can't be stopped.")
+        controls.stop()
+        return page(request, "stopping.html")
 
     @app.post("/logout")
     def logout():

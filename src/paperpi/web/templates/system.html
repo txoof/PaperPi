@@ -295,6 +295,18 @@
     <p class="help">PaperPi was started by hand, not as a service, so it can't restart itself.
       To restart it: stop it (Ctrl+C) and start it again.</p>
     {% endif %}
+    {% if running %}
+      {% if request.query_params.get("stop") == "1" %}
+      <div class="waiting"><p><b>Stop PaperPi?</b> The web interface stops now and stays off until
+        PaperPi starts again. The screen follows the <b>When PaperPi stops</b> setting.</p>
+        <div class="buttons"><form method="post" action="/system/stop">
+          <button class="go" type="submit">Stop</button></form><a href="/system#pi">Cancel</a></div></div>
+      {% else %}
+      <div class="buttons"><a class="button" href="/system?stop=1#pi">Stop PaperPi…</a>
+        <span class="help">Stops PaperPi only, not the Pi. Start it again with
+          <code>sudo systemctl start paperpi</code>.</span></div>
+      {% endif %}
+    {% endif %}
   </div>
 </section>
 {% endblock %}
