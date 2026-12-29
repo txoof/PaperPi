@@ -244,6 +244,8 @@ main > .login-screen { margin-top: 1.75rem; max-width: 22rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; margin-top: 0.5rem;
   align-items: center; }
 .actions a { font-size: 0.95rem; }
+/* A button that looks like the links next to it. */
+.actions button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; }
 .order { margin-left: auto; display: flex; gap: 0.25rem; }
 .order button { padding: 0.1rem 0.55rem; }
 .in-grid { display: none; }
