@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from paperpi import config
+from paperpi import __version__, config
 from paperpi.cli import main
 from paperpi.web import auth, server
 from paperpi.web import password as web_password
@@ -271,8 +271,11 @@ def test_security_headers_also_on_redirects(cfg):
     assert "form-action 'self'" in policy and "base-uri 'none'" in policy
     assert response.headers["referrer-policy"] == "same-origin"
     assert response.headers["cache-control"] == "no-store"
-    # The style sheet and htmx may be kept by the browser.
-    assert "cache-control" not in client.get("/static/style.css").headers
+    # The browser may keep the style sheet, but asks each time whether it changed.
+    style = client.get("/static/style.css")
+    assert style.headers["cache-control"] == "no-cache"
+    again = client.get("/static/style.css", headers={"If-None-Match": style.headers["etag"]})
+    assert again.status_code == 304
 
 
 MENU = [("/", "Home"), ("/library", "Plugin Library")]
@@ -348,6 +351,10 @@ def test_the_look_works_within_the_pages_own_rules(cfg):
         html = client.get(path).text
         assert " style=" not in html and "<style" not in html
         scripts = re.findall(r'<script\b[^>]*\bsrc="([^"]*)"[^>]*></script>', html)
+        # With the version in the address, a browser takes the new files after an update.
+        assert f'href="/static/style.css?v={__version__}"' in html
+        assert all(src.endswith(f"?v={__version__}") for src in scripts)
+        scripts = [src.partition("?")[0] for src in scripts]
         assert scripts == [
             "/static/theme.js",
             "/static/htmx.min.js",
@@ -438,7 +445,7 @@ def test_every_password_field_has_a_show_button(cfg):
     client = make_client(cfg)
     page = client.get("/setup").text
     assert show_buttons(page) == ["password", "again"]
-    assert '<script src="/static/password.js" defer></script>' in page
+    assert f'<script src="/static/password.js?v={__version__}" defer></script>' in page
     set_up(client)
     assert show_buttons(client.get("/system/password").text) == ["current", "password", "again"]
     client.post("/logout")

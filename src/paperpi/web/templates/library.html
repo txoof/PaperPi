@@ -2,7 +2,7 @@
 {% set logged_in = true %}
 {% set page = "library" %}
 {% block title %}Plugin Library · PaperPi{% endblock %}
-{% block head %}<script src="/static/library.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/library.js?v={{ version }}" defer></script>{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block main %}
 <h1>Plugin Library</h1>

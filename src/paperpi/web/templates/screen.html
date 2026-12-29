@@ -9,7 +9,7 @@
   {%- if errors[key] %}<p class="problem">{{ errors[key]|sentence }}</p>{% endif %}</div>
 {% endmacro %}
 
-{% block head %}<script src="/static/system.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/system.js?v={{ version }}" defer></script>{% endblock %}
 
 {% block main %}
 <p class="crumbs"><a href="/system">← Screen &amp; system</a></p>

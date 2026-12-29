@@ -9,6 +9,7 @@ What each page does is on [Web Interface](../web-interface.md). This page descri
 - **Inside `paperpi run`,** in its own thread, not as a separate program. It can tell the scheduler directly to apply a change, and it needs no extra Python process (about 40 MB of memory). If it can't start (for example the port is taken), the log says why and the screen keeps running.
 - **Pages are built on the Pi** from templates, with FastAPI (a Python web framework built on pydantic, the package that also checks the config file) and jinja2 (page templates). No build step and no second programming language.
 - **htmx** (a small script of about 15 KB) updates one part of a page without reloading it, such as the picture on the screen now or the list of warnings.
+- **After an update, browsers use the new files.** The addresses of the style sheet and the scripts hold PaperPi's version, and the browser asks each time whether a file it kept has changed.
 - **A page that needs dragging** (the plugin list on the home page) uses a small library loaded as a plain file. Buttons do the same job, so everything works on a phone too.
 
 ## Plugin list

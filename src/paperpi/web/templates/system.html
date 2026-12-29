@@ -21,7 +21,7 @@
   {%- if values[key] == "true" %} checked{% endif %}> {{ text }}</label>
 {% endmacro %}
 
-{% block head %}<script src="/static/system.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/system.js?v={{ version }}" defer></script>{% endblock %}
 
 {% block main %}
 <h1>Screen &amp; system</h1>

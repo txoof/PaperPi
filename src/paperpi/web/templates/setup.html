@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Set a password · PaperPi{% endblock %}
 {% from "_show_password.html" import password_field %}
-{% block head %}<script src="/static/password.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/password.js?v={{ version }}" defer></script>{% endblock %}
 {% block main %}
 <h1>Set a password</h1>
 <p>No web password is set yet. Choose one now: it protects PaperPi's settings. You will

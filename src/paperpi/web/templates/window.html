@@ -5,8 +5,8 @@
 {% block title %}{{ title }} · PaperPi{% endblock %}
 {% from "_label.html" import label with context %}
 
-{% block head %}<script src="/static/Sortable.min.js" defer></script>
-<script src="/static/system.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/Sortable.min.js?v={{ version }}" defer></script>
+<script src="/static/system.js?v={{ version }}" defer></script>{% endblock %}
 
 {% block main %}
 <p class="crumbs"><a href="/system/schedule">← Change schedule</a></p>

@@ -9,7 +9,7 @@
 {% block head %}
 {% if moved and not here %}<meta http-equiv="refresh" content="30;url={{ moved }}/system">
 {% elif not moved %}<noscript><meta http-equiv="refresh" content="30;url=/system"></noscript>
-<script src="/static/system.js" defer></script>{% endif %}
+<script src="/static/system.js?v={{ version }}" defer></script>{% endif %}
 {% endblock %}
 {% block main %}
 <h1>Restarting PaperPi…</h1>

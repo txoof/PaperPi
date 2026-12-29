@@ -3,7 +3,7 @@
 {% set page = "warnings" %}
 {% block title %}Full log · PaperPi{% endblock %}
 {% block main_class %}wide{% endblock %}
-{% block head %}<script src="/static/log.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/log.js?v={{ version }}" defer></script>{% endblock %}
 {% block main %}
 <h1>Warnings</h1>
 <nav class="tabs" aria-label="Warnings pages">
