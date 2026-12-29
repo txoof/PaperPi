@@ -671,7 +671,7 @@ def create_app(
         place = next((r.index for r in rows if r.id == new_id), None)
         if place is None:
             return saved("added", hand_edits, new_id)
-        return settings_saved(place, new_id, "added", hand_edits)
+        return settings_saved(place, new_id, "copied", hand_edits)
 
     @app.post("/plugins/{index}/enabled", response_class=HTMLResponse)
     def switch(request: Request, index: int, plugin_id: _FormId = "", on: str = Form("")):
@@ -723,7 +723,7 @@ def create_app(
             own=[f for f in shown if f.group == "own"],
             sections=sections(shown),
             folder=folder_name(row.id),
-            done=done if done in ("saved", "added") and not found else None,
+            done=done if done in ("saved", "added", "copied") and not found else None,
             hand_edits=request.query_params.get("hand") == "1",
             problem="; ".join(other) if other else FormErrors.MESSAGE if found else None,
         )

@@ -35,6 +35,7 @@
 {% if done %}
 <p class="saved">
   {%- if done == "added" %}Added. Fill in its settings here, then Save.
+  {%- elif done == "copied" %}This is the copy, with the same settings. It is switched off: change what differs, Save, then switch it on on the Home page.
   {%- else %}Saved. PaperPi applies the change now.{% endif %}
   {%- if hand_edits %} Your hand edits to the config file were applied too.{% endif %}</p>
 {% endif %}

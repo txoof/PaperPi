@@ -324,8 +324,10 @@ def test_copying_a_plugin_adds_a_switched_off_copy_below_it(client, cfg, reloads
     }
     assert names(cfg) == ["Clock", made["id"], "Weather", "Broken"]
     assert response.headers["location"].startswith(
-        f"/plugins/1/settings?id={made['id']}&done=added"
+        f"/plugins/1/settings?id={made['id']}&done=copied"
     )
+    opened = client.get(response.headers["location"]).text
+    assert "This is the copy" in opened and "It is switched off" in opened
     assert reloads == [1]
     page = client.get("/").text
     assert f'action="/plugins/{made["id"]}/settings"' not in page
