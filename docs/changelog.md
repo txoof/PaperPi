@@ -6,12 +6,12 @@ The newest version is **2.1**. Every release also has notes on GitHub, with each
 
 **Schedules.** The screen can now follow the time of day:
 
-- **Quiet time:** the screen keeps one picture at night, with a line such as "Sleeping until 08:00". Alerts still appear, and so does music while it plays; you can switch that off for each music player.
+- **Quiet Hours:** the screen keeps one picture at night, with a line such as "Sleeping until 08:00". Alerts still appear, and so does music while it plays; you can switch that off for each music player.
 - **Time windows:** choose which plugins take turns on which days and at what times, and how often the screen changes. For example, public transport on weekday mornings and a new picture once an hour for the rest of the day.
 - **Set up in the web interface:** the new **Schedule** section on **Screen & system** shows your week and what applies now, and **Change schedule…** changes it.
 - **Fewer downloads:** with a schedule, plugins get new data only when their picture could be shown.
 
-A schedule is optional: if you don't set one, your plugins take turns as before. How to set one up: [Resting the Screen and Schedules](schedule.md).
+A schedule is optional: if you don't set one, your plugins take turns as before. How to set one up: [Schedules](schedule.md).
 
 **"Leave by" times for Dutch public transport.** When you set a walking time for a stop, the [nl_openbaar_vervoer](plugins/nl_openbaar_vervoer.md) plugin now says "leave by 08:14" instead of counting down the minutes. The text stays right between two screen updates.
 

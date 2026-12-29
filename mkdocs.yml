@@ -79,7 +79,7 @@ nav:
       - Web Interface: web-interface.md
       - Update and Uninstall: update.md
       - Understanding Plugin Schedules: take-turns.md
-      - Resting the Screen and Schedules: schedule.md
+      - Schedules: schedule.md
       - Troubleshooting: troubleshooting.md
       - What's New: changelog.md
   - Plugins:

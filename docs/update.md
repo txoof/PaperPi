@@ -8,9 +8,9 @@ PaperPi does not update by itself. To get the newest release, run on the Pi:
 sudo paperpi-install update
 ```
 
-It downloads the newest release from GitHub, installs what is missing, and restarts PaperPi. Your settings and the plugins' saved files stay as they are. The screen is blank for a short while during the restart.
+This will download the newest release from GitHub, install any missing components, and restart PaperPi. Your settings and the plugins' saved files stay as they are. The screen is blank for a short while during the restart.
 
-What changed in each release: [releases on GitHub](https://github.com/txoof/PaperPi/releases).
+Release changelog: [releases on GitHub](https://github.com/txoof/PaperPi/releases).
 
 !!! note "Run it twice after a change to the install script"
     `update` runs the copy of the install script that is on the Pi, and installs the new copy for next time. So when a release changes the install script itself, the first `update` still works the old way; run `sudo paperpi-install update` a second time to finish. Running it twice does no harm when it isn't needed.

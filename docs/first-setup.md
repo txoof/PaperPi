@@ -18,7 +18,7 @@ Forgot the password later? See [Forgotten password](web-interface.md#forgotten-p
 
 ## 3. The Home page
 
-Home shows the picture on the screen now and **Your plugins**: the plugins that take turns on the screen, in this order. A new install has two:
+Home shows the picture on the screen now and **Configured Plugins**: the plugins that take turns on the screen, in this order. A new install has two:
 
 - **Clock**: the time, in large numbers.
 - **Set up PaperPi**: the set-up screen with the QR code. Remove it once PaperPi is set up (**Remove** on its card), or switch it off.
@@ -60,7 +60,7 @@ Press **Save**. The change applies at once; there is no need to restart PaperPi.
 
 Back on **Home**, switch the new plugin **On**. Its card shows **Configuration Required** while a required setting is still missing; then the switch can't be used.
 
-![Your plugins on Home: Clock, Set up PaperPi, and Weather Berlin switched off](images/web/home-plugins-light.png)
+![Configured Plugins on Home: Clock, Set up PaperPi, and Weather Berlin switched off](images/web/home-plugins-light.png)
 
 Use the arrows to change the order, or **Change order** to drag the cards. **Show now** on a card puts that plugin on the screen right away.
 
@@ -68,4 +68,4 @@ Use the arrows to change the order, or **Change order** to drag the cards. **Sho
 
 If you chose `0` (no screen yet) during the install, or the picture looks wrong, open **Screen & system** in the menu. **Change screen…** sets the kind of screen and its model; [Web Interface](web-interface.md#screen-system) has the details.
 
-That's it: PaperPi now shows your plugins in turn. If you want the screen to rest at night, or other plugins at some times of the day: [Resting the Screen and Schedules](schedule.md). To keep it up to date: [Update and Uninstall](update.md).
+That's it: PaperPi now shows your plugins in turn. If you want the screen to rest at night, or other plugins at some times of the day: [Schedules](schedule.md). To keep it up to date: [Update and Uninstall](update.md).

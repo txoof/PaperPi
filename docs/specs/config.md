@@ -32,7 +32,7 @@ display_time = 255
 
 - **One file** holds everything, so there is only one place to look when something breaks.
 - **Each plugin has its own `[[plugin]]` block.** The same plugin can be added more than once, for example the weather for two cities. Plugins take turns in the order of their blocks.
-- **Some settings belong to some plugins only.** `show_in_quiet_time` is one of the settings of a `[[plugin]]` block, but only plugins that offer it show it, with their own default.
+- **Some settings belong to some plugins only.** `show_in_quiet_hours` is one of the settings of a `[[plugin]]` block, but only plugins that offer it show it, with their own default.
 - **Only changed values are stored.** A setting that is left out uses its default. The web interface shows every setting with its default filled in, and when a later version improves a default, you get it.
 - **`config_version = 1`** at the top says which file layout it is.
 
@@ -70,7 +70,7 @@ Every part of the config (the screen, the web interface, each plugin) is describ
 | ...and there is no last good copy                                      | stops with an error that names the wrong line                                                      |
 | one `[[plugin]]` block is wrong (a missing `id`, text where a number belongs) | only that plugin is switched off; the web interface shows which setting is wrong            |
 | `[schedule]` names a plugin that doesn't exist, is switched off or doesn't have level `rotation` | a warning only; that name is not used |
-| `show_in_quiet_time` set for a plugin that doesn't offer it, or not at level `interrupt` | a warning only: it has no effect                                     |
+| `show_in_quiet_hours` set for a plugin that doesn't offer it, or not at level `interrupt` | a warning only: it has no effect                                     |
 | a plugin is missing a required setting (e.g. `email`)                   | the plugin is not shown and not counted as failing; `paperpi list` shows "needs ..."               |
 | an unknown setting, e.g. `lattitude`                                    | a warning only: "unknown setting, did you mean `latitude`?"                                        |
 | a newer `config_version` than this PaperPi knows                        | an error: the file was written by a newer PaperPi                                                  |

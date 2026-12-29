@@ -19,12 +19,12 @@ The reasons behind these rules are in ``docs/specs/scheduling.md``. In short:
              for its ``display_time``.
   =========  ===========================================================================
 
-  In the schedule's quiet time the screen keeps one picture, with a line that says when quiet
-  time ends (:mod:`paperpi.quiet_note`; ``note`` in ``[schedule.quiet]``). That picture is
+  In the schedule's quiet hours the screen keeps one picture, with a line that says when quiet
+  hours end (:mod:`paperpi.quiet_note`; ``note`` in ``[schedule.quiet]``). That picture is
   made by an update of its own, so the plugin's own picture never has the line. Alerts still
   appear, and so do
-  interrupt plugins with ``show_in_quiet_time`` on (see
-  :attr:`paperpi.config.PluginConfig.show_in_quiet_time`), with new pictures as usual.
+  interrupt plugins with ``show_in_quiet_hours`` on (see
+  :attr:`paperpi.config.PluginConfig.show_in_quiet_hours`), with new pictures as usual.
 
   The level decides. A plugin's state only says whether it has something: "ready" and
   "alert" mean the same.
@@ -248,7 +248,7 @@ class Summary:
     plugins: tuple[PluginSummary, ...] = ()
     """Every ``[[plugin]]`` block but ``default``, in config order."""
     quiet_until: datetime | None = None
-    """In quiet time: when it ends."""
+    """In quiet hours: when they end."""
     config_errors: tuple[str, ...] = ()
     """Why the config file could not be used at its last load (PaperPi keeps the settings
     it had); empty after a load that worked."""
@@ -450,7 +450,7 @@ class Scheduler:
         self._plugins: list[PluginConfig] = []
         """Every ``[[plugin]]`` block but ``default``, also the ones not shown."""
         self._quiet: _Slot | None = None
-        """The picture for quiet time, with the line that says when it ends. Not in
+        """The picture for quiet hours, with the line that says when they end. Not in
         ``_slots``; ``None`` without such a line, and at other times."""
         self._quiet_wait: float | None = None
         """The screen waits for the quiet picture: until when."""
@@ -551,7 +551,7 @@ class Scheduler:
             self._coming = None if end is None else self._schedule.at(end)
 
     def _look_at_quiet(self, now: float) -> None:
-        """Make, keep or drop the quiet picture (:attr:`_quiet`): in quiet time, and just
+        """Make, keep or drop the quiet picture (:attr:`_quiet`): in quiet hours, and just
         before it when it names the plugin."""
         old, new = self._quiet, None
         period, wall = self._period, self.clock.now()
@@ -566,7 +566,7 @@ class Scheduler:
         if period is not None and period.quiet.note != "off":
             source = self._quiet_plugin(period)
             if source is None and old is not None and old.key[:2] == (period.start, period.end):
-                kept = self._find(old.source.id)  # the same one for the whole quiet time
+                kept = self._find(old.source.id)  # the same one for all of the quiet hours
                 source = kept if kept is not None and kept.level == "rotation" else None
             if source is None:
                 source = self._shown_last()
@@ -586,7 +586,7 @@ class Scheduler:
         self._quiet = new
 
     def _coming_quiet(self) -> Period | None:
-        """The quiet time that comes next, when it names a plugin and has the line: its
+        """The quiet hours that come next, when they name a plugin and have the line: its
         picture is made just before."""
         coming = self._coming
         if coming is None or coming.kind != "quiet" or coming.quiet.note == "off":
@@ -847,7 +847,7 @@ class Scheduler:
                 self._start(slot, None)
             elif self._held_back(slot) and not slot.running and slot.due <= now:
                 # It isn't checked now, so what it has is not known: an old song must not
-                # appear when quiet time ends.
+                # appear when quiet hours end.
                 slot.state, slot.image = State.NOTHING, None
         quiet = self._quiet
         # Its plugin may have started just now: two updates never share a storage folder.
@@ -961,11 +961,11 @@ class Scheduler:
         return found
 
     def _held_back(self, slot: _Slot) -> bool:
-        """An interrupt plugin that may not be shown now, because it is quiet time."""
+        """An interrupt plugin that may not be shown now, because of the quiet hours."""
         return (
             self._period.kind == "quiet"
             and slot.level == "interrupt"
-            and not _shown_in_quiet_time(slot)
+            and not _shown_in_quiet_hours(slot)
         )
 
     def _start(self, slot: _Slot, status: PluginsStatus | None) -> None:
@@ -1114,7 +1114,7 @@ class Scheduler:
             slot.error = str(event.error)
             if slot.failures >= limits.FAILURES_BEFORE_LEFT_OUT:
                 slot.due = now + limits.LEFT_OUT
-            log.warning("plugin %r failed (quiet time): %s", slot.id, event.error)
+            log.warning("plugin %r failed (quiet hours): %s", slot.id, event.error)
             return
         slot.failures, slot.error = 0, None
         if slot is self._current and self._write_failures:
@@ -1221,7 +1221,7 @@ class Scheduler:
             if wait_until is None:
                 wait_until = now + limits.UPDATE_BEFORE
             if self._current is not None and self._current.source is not None:
-                wait_until = now  # quiet time is over: its line may not stay up
+                wait_until = now  # quiet hours are over: their line may not stay up
             if now < wait_until:
                 self._wait_until = wait_until
                 self._turn_over = over  # for the choice made when the picture is there
@@ -1250,7 +1250,7 @@ class Scheduler:
         """The interrupt, rotation or built-in plugin to show, and whether a new turn starts."""
         interrupts = [s for s in self._slots if s.level == "interrupt" and _interrupting(s)]
         if self._period.kind == "quiet":
-            awake = [s for s in interrupts if _shown_in_quiet_time(s)]
+            awake = [s for s in interrupts if _shown_in_quiet_hours(s)]
             if awake:
                 return self._take_turns(awake, now, current)
             return self._choose_quiet(now, current)
@@ -1290,7 +1290,7 @@ class Scheduler:
         if slot is self._extra or slot.level == "alert":
             return False
         if self._period.kind == "quiet":
-            return not _shown_in_quiet_time(slot)
+            return not _shown_in_quiet_hours(slot)
         return bool(self._period.update_every) and slot.level == "rotation" and slot in self._slots
 
     def _choose_window(self, current: _Slot | None) -> tuple[_Slot | None, bool] | None:
@@ -1311,10 +1311,10 @@ class Scheduler:
         return (self._next(rotation, current.id), True) if rotation else None
 
     def _choose_quiet(self, now: float, current: _Slot | None) -> tuple[_Slot | None, bool]:
-        """In quiet time, without an alert or an interrupt that may be shown: one picture,
+        """In quiet hours, without an alert or an interrupt that may be shown: one picture,
         drawn once. The plugin the schedule names, else the rotation plugin shown last.
 
-        With the line that says when quiet time ends, that picture is :attr:`_quiet`. Until
+        With the line that says when quiet hours end, that picture is :attr:`_quiet`. Until
         it has one, the screen is kept as it is for a while, then chosen as without the line.
         """
         quiet, failed = self._quiet, False
@@ -1340,7 +1340,7 @@ class Scheduler:
         return self._choose_idle(now), True
 
     def _quiet_plugin(self, period: Period) -> _Slot | None:
-        """The rotation plugin that quiet time ``period`` names, when it is shown."""
+        """The rotation plugin that the quiet hours ``period`` name, when it is shown."""
         name = period.quiet.plugin
         named = None if name is None else self._find(name)
         return named if named is not None and named.level == "rotation" else None
@@ -1469,7 +1469,7 @@ class Scheduler:
         refresh = self._clean_next and not new_turn
         due = bool(every) and now - self._last_clean >= every
         if self._period.kind == "quiet" and self._last_clean > -math.inf:
-            due = False  # no flashing in quiet time: done at the first write after it
+            due = False  # no flashing in quiet hours: done at the first write after it
         clean = refresh or due
         self._clean_next = False
         fast = not clean and self._shown_by == chosen.id
@@ -1572,7 +1572,7 @@ class Scheduler:
         for found in self._plugins:
             plugin_id = found.entry.id
             slot = slots.get(plugin_id)
-            # The slot that says how its updates go: in quiet time that of the quiet picture.
+            # The slot that says how its updates go: in quiet hours that of the quiet picture.
             updates = slot
             if self._quiet is not None and self._quiet.id == plugin_id and self._quiet.failures:
                 updates = self._quiet
@@ -1727,7 +1727,7 @@ class Scheduler:
 
 
 #: What the log calls each kind of period in the schedule.
-_PERIODS = {"normal": "plugins take turns as usual", "window": "a window", "quiet": "quiet time"}
+_PERIODS = {"normal": "plugins take turns as usual", "window": "a window", "quiet": "quiet hours"}
 
 
 def _run_update(plugin_type: str, context: Context, time_limit: float) -> UpdateResult:
@@ -1767,9 +1767,9 @@ def _interrupting(slot: _Slot) -> bool:
     return slot.has_image and slot.skipped is None
 
 
-def _shown_in_quiet_time(slot: _Slot) -> bool:
-    """An interrupt plugin that may be shown in quiet time."""
-    return slot.level == "interrupt" and slot.config.show_in_quiet_time
+def _shown_in_quiet_hours(slot: _Slot) -> bool:
+    """An interrupt plugin that may be shown in quiet hours."""
+    return slot.level == "interrupt" and slot.config.show_in_quiet_hours
 
 
 def _same_plugin(a: PluginConfig, b: PluginConfig) -> bool:

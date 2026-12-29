@@ -1,37 +1,35 @@
 # Understanding Plugin Schedules
 
-PaperPi shows one plugin at a time. This page explains how it picks which one, and the settings that change it. You find these settings in the **General** section of a plugin's settings page.
+PaperPi shows one plugin at a time, rotating through the configured plugins. Each plugin can be set to display for a fixed amount of time, with some exceptions. This page explains how plugins are displayed in the rotation, and the configuration options.
 
-## Taking turns
+## Display Time
 
-Normally the plugins that are switched on take turns, in the order of the list on the Home page. Each one stays on the screen for its **display time** (2 minutes unless you change it), then the next one comes. After the last one, the first comes again. If you want the screen to rest at night, or other plugins at some times, see [Resting the Screen and Schedules](schedule.md) (optional).
+Normally, the plugins that are switched on take turns, in the order of the list on the Home page. Each plugin stays on the screen for its **display time** (2 minutes by default). When the timer expires, the following plugin in the list is displayed. After the last one, the first is displayed again. If you want the screen to rest at night, or other plugins at some times, see [Schedules](schedule.md) (optional).
 
-A plugin with nothing to show at the moment is skipped. For example, a calendar plugin with no events coming up, or a music plugin while nothing is playing.
+If a plugin has no data to show, such as a music plugin while nothing is playing, it is skipped.
 
-## Getting new data
+## Content Refresh
 
-Each plugin gets new data and draws a new picture every so often: its **refresh** time. A clock does it every minute, a weather plugin every half hour. Each plugin sets a sensible refresh time itself; you only need to change it if you want something else.
+Each plugin produces a new picture on an internal schedule using whatever data is relevant. The rate at which the picture is updated is controlled by the **refresh** setting for each plugin.
 
-Plugins get new data all the time, also while they are not on the screen. So when it's a plugin's turn, its newest picture is shown straight away. With a [schedule](schedule.md), they only get new data when it could be shown.
-
-The screen only changes when the picture changed. If a plugin draws the same picture again, nothing happens on the screen.
+Plugin data is refreshed in the background, even when the plugin is not displayed. This means that when a plugin is displayed, its data can be several minutes old, depending on the refresh setting. Apart from the clocks, do not expect data that is accurate to the minute. With a [schedule](schedule.md), plugins only get new data when it could be shown.
 
 !!! tip "Refresh and display time"
     If a plugin's refresh time is the same as its display time, the new picture can arrive just as its turn ends. Make the refresh a little longer than the display time, or a fraction of it (for example, display time 120 seconds and refresh 60 seconds).
 
 ## Levels: rotation, interrupt and alert
 
-Each plugin has a **level**: how important it is.
+Each plugin has a **level** that describes how important it is.
 
-**Rotation** is the normal level: the plugin takes turns with the others, as described above. Most plugins are rotation plugins.
+**Rotation**: this is the normal display level. The plugin takes turns in the rotation with the others, as described above. Most plugins are rotation plugins.
 
-**Interrupt** is for plugins that only have something to show now and then. The music plugins are interrupt plugins: when a song starts playing, the plugin takes over the screen at once, and keeps it while the music plays. When the music stops, the plugins go back to taking turns. If several interrupt plugins have something at the same time, they take turns with each other. Music also appears in the [quiet time of a schedule](schedule.md#quiet-time), unless you switch that off.
+**Interrupt**: this is for plugins that only have something to show now and then. The music plugins are interrupt plugins: when a song starts playing, the plugin takes over the screen at once, and keeps it while the music plays. When the music stops, the plugins go back to taking turns. If several interrupt plugins have something at the same time, they take turns with each other. Music also appears in the [quiet hours of a schedule](schedule.md#during-quiet-hours), unless you switch that off.
 
-**Alert** is for warnings that must be seen, such as a leak alarm. An alert takes over the screen, also from an interrupt, and stays until the plugin says it is over or someone presses **Dismiss alert** on the Home page. If the plugin still reports the same alert after you dismiss it, it comes back as a reminder after an hour (`alert_reminder`). An alert that lasts more than a day is dismissed by itself (`alert_max_time`), in case the plugin is stuck.
+**Alert**: this is for warnings that must be seen, such as a leak alarm. An alert takes over the screen, also from an interrupt, and stays until the plugin says it is over or someone presses **Dismiss alert** on the Home page. If the plugin still reports the same alert after you dismiss it, it comes back as a reminder after an hour (`alert_reminder`). An alert that lasts more than a day is dismissed by itself (`alert_max_time`), in case the plugin is stuck.
 
 Each plugin suggests its own level, so you rarely need to change it. You can: for example, set a music plugin to rotation if it should take turns like the others instead of taking over.
 
-## The buttons on the Home page
+## Home page buttons
 
 - **Show now** gives a plugin one extra turn right away, also during an alert or interrupt. Afterwards everything goes on as before.
 - **Skip to next** ends the turn of the plugin on the screen. A skipped interrupt stays away until it has something new (the next song); a skipped alert counts as dismissed.

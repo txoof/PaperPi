@@ -12,7 +12,7 @@
 
 ## The screen stays blank or never changes
 
-**Is it quiet time?** If the picture says "Sleeping until" and a time, the screen rests until then. The **Schedule** section of **Screen & system** says what applies now ([more](schedule.md#when-it-doesnt-do-what-you-expect)).
+**Are quiet hours on?** If the picture says "Sleeping until" and a time, the screen rests until then. The **Schedule** section of **Screen & system** says what applies now ([more](schedule.md#when-it-doesnt-do-what-you-expect)).
 
 **Is PaperPi running?** Run `systemctl status paperpi`. If it says `failed`, PaperPi crashed 5 times within 10 minutes and systemd stopped trying. The log (`journalctl -u paperpi -n 50`) shows why. After fixing the cause, start it again:
 
@@ -55,7 +55,7 @@ Look at its card on the Home page:
 - **Configuration Required:** a required setting is missing; the card says which. Open **Settings** and fill it in.
 - **Paused due to errors:** it failed 3 times in a row, so it is left out for 30 minutes. The Warnings page and the card show the error. Often the internet is down or a website doesn't answer; then it comes back by itself. **Try again now** tries at once.
 - **Not used: has errors:** one of its settings is wrong. Open **Settings**: the wrong setting is marked.
-- **Not at this time:** your [schedule](schedule.md) doesn't show it now: it isn't ticked in the time window, or it is quiet time.
+- **Not at this time:** your [schedule](schedule.md) doesn't show it now: it isn't ticked in the time window, or quiet hours are on.
 - **Waiting:** it has nothing to show right now, which is normal for a music plugin while nothing plays, or its data isn't in yet. With an error next to it, the last try failed, and PaperPi tries again at its next refresh.
 
 A weather plugin needs your real email address: met.no refuses made-up ones such as `you@example.com`.

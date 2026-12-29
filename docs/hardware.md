@@ -4,16 +4,16 @@ Basic requirements and connection
 
 ## Required Hardware
 
-- **A Raspberry Pi 3 or 4.** Other models, such as the Pi 5, have not been tried yet.
-- **A power supply** made for your Pi: the official one is the safe choice (5.1 V, 2.5 A for a Pi 3; 5.1 V, 3 A with USB-C for a Pi 4). A weak supply can make the Pi restart while the screen draws.
-- **An SD card** of 8 GB or more, with **Raspberry Pi OS "Trixie" or "Trixie Lite" (recommended)**. [Raspberry Pi Imager](https://www.raspberrypi.com/software/) writes it to the card. In its settings, set the Wi-Fi network, a user name and password, and switch on SSH (logging in to the Pi from another computer), so you can install PaperPi without a keyboard and screen on the Pi.
-- **Supported e-paper screen** [Supported screens](screens.md)
+- **Raspberry Pi 3 or 4.** Other models, such as the Pi 5, have not been tried yet.
+- **Power supply** made for your Pi: the official one is the safe choice (5.1 V, 2.5 A for a Pi 3; 5.1 V, 3 A with USB-C for a Pi 4). A weak supply can make the Pi restart while the screen draws.
+- **SD card** of 8 GB or more, with **Raspberry Pi OS "Trixie" or "Trixie Lite" (recommended)**. [Raspberry Pi Imager](https://www.raspberrypi.com/software/) writes it to the card. In its settings, set the Wi-Fi network, a user name and password, and switch on SSH (logging in to the Pi from another computer), so you can install PaperPi without a keyboard and screen on the Pi.
+- **Supported e-paper screen:** see [Supported screens](screens.md)
     - **A screen with Waveshare's IT8951 board**, such as the Waveshare 9.7", 6", 7.8", 10.3" or 13.3" for 16-level gray
     - **One of Waveshare's small screens on their e-Paper HAT** (a board that sits on the Pi's pins), from 1.02" to 13.3": black and white, gray, full color. Three-color screens show only black and white for now (epdlib issue [#96](https://github.com/txoof/epdlib/issues/96)).
 - **Internet** for the Pi during the install, and for plugins that fetch data (weather, calendar, comics).
 
-!!! note "Hot Plugging Screens is Dangerous!"
-    Connect or disconnect the screen only while the Pi is off and its power cable is out. Plugging a board onto the pins of a running Pi can damage both the Pi and the driver board.
+!!! note "Hot Plugging Screens is Not Recommended!"
+    Connect or disconnect the screen only while the Pi is off and its power cable is disconnected. Plugging a board onto the pins of a running Pi can damage both the Pi and the driver board.
 
 ## GPIO Pin Orientation Reference
 

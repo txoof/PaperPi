@@ -25,7 +25,7 @@ The README is shown in two places. The web interface links to it from the Plugin
 | `refresh` | the suggested seconds between updates, at least 5 (see [Refresh and level](#refresh-and-level)) |
 | `refresh_on_minute` | `True` for clocks: updates start just after the minute changes |
 | `level` | the suggested level: `"rotation"` (the default), `"interrupt"` or `"alert"` |
-| `show_in_quiet_time`, `show_in_quiet_time_reason` | only for a plugin about something happening now, such as music: offers users the setting `show_in_quiet_time`, with this default (`True` or `False`) and one sentence, at most 200 characters, saying why (see [Refresh and level](#refresh-and-level)). Leave both out otherwise. |
+| `show_in_quiet_hours`, `show_in_quiet_hours_reason` | only for a plugin about something happening now, such as music: offers users the setting `show_in_quiet_hours`, with this default (`True` or `False`) and one sentence, at most 200 characters, saying why (see [Refresh and level](#refresh-and-level)). Leave both out otherwise. |
 | `network` | `"internet"` (a website or online service) or `"home"` (a device on the home network, such as a music server). The Library shows "Requires internet" or "Uses home network". |
 | `setup` | one sentence, at most 200 characters, when something must be set up outside PaperPi first, such as another program. The Library then shows "Requires setup", the sentence and a link to the README. A plugin with required settings gets "Requires setup" by itself. |
 | `helpers` | search boxes for the settings page (see [Setting helpers](#setting-helpers)) |
@@ -50,7 +50,7 @@ For tests, example pictures and the preview, step 2 is skipped and `sample` is d
 | Field | What it is |
 |---|---|
 | `settings` | the plugin's own settings, already checked |
-| `width`, `height` | the size of the picture to draw, in pixels. Lay the picture out for these, not for the screen's size: the height of the picture that stays up in the [schedule](schedule.md)'s quiet time is a little less than the screen's, to leave room for the line "Sleeping until 08:00" |
+| `width`, `height` | the size of the picture to draw, in pixels. Lay the picture out for these, not for the screen's size: the height of the picture that stays up in the [schedule](schedule.md)'s quiet hours is a little less than the screen's, to leave room for the line "Sleeping until 08:00" |
 | `mode` | what the screen can show: black and white, gray levels or colours (an epdlib `ScreenMode`) |
 | `layout` | the name of the layout to draw |
 | `storage` | the plugin's own folder for saved files (see [Storage](#storage)) |
@@ -76,7 +76,7 @@ From this one description PaperPi checks the config file, writes the plugin's bl
 **The rules:**
 
 - Every setting needs a default, and the default must be a valid value: a test writes every setting of every plugin into a config file and loads it.
-- Don't use the names of the settings every plugin already has: `id`, `name`, `type`, `enabled`, `level`, `display_time`, `refresh`, `time_limit`, `layout`, `alert_reminder`, `alert_max_time`, `storage_mb`, `storage_days`, `show_in_quiet_time`.
+- Don't use the names of the settings every plugin already has: `id`, `name`, `type`, `enabled`, `level`, `display_time`, `refresh`, `time_limit`, `layout`, `alert_reminder`, `alert_max_time`, `storage_mb`, `storage_days`, `show_in_quiet_hours`.
 - Use `pydantic.SecretStr` for API keys and passwords. PaperPi then never shows them in error messages or logs.
 - Write the help text for someone at home who is not a programmer.
 
@@ -234,14 +234,14 @@ data = answer.json()
 
 `level` is the suggested level: `"rotation"` takes turns with the other plugins, `"interrupt"` takes over the screen while it has something to show, `"alert"` takes over until the alert is over (see [Understanding Plugin Schedules](take-turns.md)). A plugin that only has something now and then, such as a music player, suggests `"interrupt"` and says so in its description. The user's `level` setting always wins.
 
-In the [schedule](schedule.md)'s quiet time, interrupt plugins wait. A plugin that people expect to respond at night too, such as a music player, can offer the setting `show_in_quiet_time`:
+In the [schedule](schedule.md)'s quiet hours, interrupt plugins wait. A plugin that people expect to respond at night too, such as a music player, can offer the setting `show_in_quiet_hours`:
 
 ```python
 PLUGIN = Plugin(
     ...,
     level="interrupt",
-    show_in_quiet_time=True,
-    show_in_quiet_time_reason="When music starts playing, the screen should respond.",
+    show_in_quiet_hours=True,
+    show_in_quiet_hours_reason="When music starts playing, the screen should respond.",
 )
 ```
 

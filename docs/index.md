@@ -59,7 +59,7 @@ Then open the web interface at the address the screen shows: [First Setup](first
 - [Web Interface](web-interface.md): Getting around the interface
 - [Update and Uninstall](update.md): Updating, rolling back and uninstalling PaperPi
 - [Understanding Plugin Schedules](take-turns.md): Display time, refresh, and the levels rotation, interrupt and alert
-- [Resting the Screen and Schedules](schedule.md): Quiet time at night, and other plugins at other times of the day
+- [Schedules](schedule.md): Quiet hours at night, and other plugins at other times of the day
 - [Troubleshooting](troubleshooting.md): Basic troubleshooting steps
 - [What's New](changelog.md): What the newest version brings, and what is planned
 

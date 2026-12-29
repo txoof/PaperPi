@@ -207,7 +207,7 @@ def now_part(summary: Summary | None, rows: list[Row], snapshots: Snapshots, now
         if summary.next_at is not None:
             upcoming += ", " + in_about(summary.next_at, now)
     if summary.quiet_until is not None and not upcoming:
-        upcoming = f"Quiet time until {clock(summary.quiet_until)}"
+        upcoming = f"Quiet hours until {clock(summary.quiet_until)}"
     picture = summary.picture
     return Now(
         summary.on_screen,

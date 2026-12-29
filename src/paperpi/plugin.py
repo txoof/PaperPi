@@ -246,14 +246,14 @@ class PluginEntry(BaseModel):
         120,
         gt=0,
         le=limits.LONGEST_SETTING,
-        description="Seconds on screen per turn, when several plugins take turns",
+        description="Seconds the plugin is displayed in the rotation",
     )
     refresh: float | None = Field(
         None,
         ge=limits.SHORTEST_REFRESH,
         le=limits.LONGEST_SETTING,
-        description="Seconds between updates (at least 5). Leave it out to use the plugin's "
-        "suggestion (shown below)",
+        description="Seconds between plugin updates (at least 5). Leave it out to use the "
+        "plugin's suggestion (shown below)",
     )
     time_limit: float = Field(
         limits.PLUGIN_UPDATE,
@@ -262,7 +262,9 @@ class PluginEntry(BaseModel):
         description="Seconds one update may take before it is stopped",
     )
     layout: str | None = Field(
-        None, description='Which layout (see "Layouts" above). Leave it out to use the first'
+        None,
+        description='Layout used to draw the plugin (see "Layouts" above). Leave it out to use '
+        "the first",
     )
     alert_reminder: float = Field(
         limits.ALERT_REMINDER,
@@ -279,9 +281,9 @@ class PluginEntry(BaseModel):
         "in case the plugin is stuck",
     )
 
-    show_in_quiet_time: bool | None = Field(
+    show_in_quiet_hours: bool | None = Field(
         None,
-        description="Show it in the schedule's quiet time too, while it has something to show. "
+        description="Show it in the schedule's quiet hours too, while it has something to show. "
         "Only works at level interrupt",
     )
     storage_mb: int | None = Field(
@@ -341,7 +343,7 @@ _TYPE_NAME = re.compile(r"[a-z][a-z0-9_]*")
 TITLE_LENGTH = 40
 #: Most characters in a plugin's ``setup`` note.
 SETUP_LENGTH = 200
-#: Most characters in a plugin's ``show_in_quiet_time_reason``.
+#: Most characters in a plugin's ``show_in_quiet_hours_reason``.
 QUIET_REASON_LENGTH = 200
 
 Network = Literal["internet", "home"]
@@ -372,7 +374,7 @@ class Context:
     """Width of the area to draw, in pixels. In v2.0 always the screen's width."""
     height: int
     """Height of the area to draw, in pixels: the screen's height, or a little less for the
-    picture that stays up in quiet time (see :mod:`paperpi.quiet_note`)."""
+    picture that stays up in quiet hours (see :mod:`paperpi.quiet_note`)."""
     mode: ScreenMode
     """What the screen can show: black and white, gray levels or colours."""
     storage: Path
@@ -433,12 +435,12 @@ class Plugin:
     layout_titles: Mapping[str, str] = dataclasses.field(default_factory=dict)
     """A plain name for each layout in the web interface, e.g. ``{"time_date": "Time and
     date"}``. A layout without one is shown by its name."""
-    show_in_quiet_time: bool | None = None
-    """``None``: the plugin doesn't offer the setting ``show_in_quiet_time``. ``True`` or
+    show_in_quiet_hours: bool | None = None
+    """``None``: the plugin doesn't offer the setting ``show_in_quiet_hours``. ``True`` or
     ``False``: it does, with this default. Only for plugins about things that happen now,
     such as music; it has an effect at level ``interrupt``."""
-    show_in_quiet_time_reason: str = ""
-    """One sentence saying why ``show_in_quiet_time`` has that default; shown to users."""
+    show_in_quiet_hours_reason: str = ""
+    """One sentence saying why ``show_in_quiet_hours`` has that default; shown to users."""
 
     @property
     def shown_title(self) -> str:
@@ -484,7 +486,7 @@ class Plugin:
                 "with single spaces between words and none at the ends"
             )
         problems += self._layout_title_problems()
-        problems += self._quiet_time_problems()
+        problems += self._quiet_hours_problems()
         if self.network not in (None, *NETWORKS):
             problems.append(f"network must be None or one of: {', '.join(NETWORKS)}")
         if self.level not in LEVELS:
@@ -496,23 +498,23 @@ class Plugin:
         if problems:
             raise PluginDefinitionError(f"plugin {self.type!r}: " + "; ".join(problems))
 
-    def _quiet_time_problems(self) -> list[str]:
-        default, reason = self.show_in_quiet_time, self.show_in_quiet_time_reason
+    def _quiet_hours_problems(self) -> list[str]:
+        default, reason = self.show_in_quiet_hours, self.show_in_quiet_hours_reason
         problems = []
         if default is not None and not isinstance(default, bool):
-            problems.append("show_in_quiet_time must be True, False or None")
+            problems.append("show_in_quiet_hours must be True, False or None")
         if not isinstance(reason, str) or (
             len(reason) > QUIET_REASON_LENGTH or reason != " ".join(reason.split())
         ):
             problems.append(
-                "show_in_quiet_time_reason must be one line of at most "
+                "show_in_quiet_hours_reason must be one line of at most "
                 f"{QUIET_REASON_LENGTH} characters, with single spaces between words and none "
                 "at the ends"
             )
         elif default is not None and not reason:
-            problems.append("show_in_quiet_time needs a show_in_quiet_time_reason")
+            problems.append("show_in_quiet_hours needs a show_in_quiet_hours_reason")
         elif default is None and reason:
-            problems.append("show_in_quiet_time_reason needs show_in_quiet_time")
+            problems.append("show_in_quiet_hours_reason needs show_in_quiet_hours")
         return problems
 
     def _layout_title_problems(self) -> list[str]:

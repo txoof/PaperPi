@@ -51,7 +51,7 @@ from .plugin import (
     PluginEntry,
     PluginSettings,
 )
-from .schedule import QuietTime, Schedule, Window
+from .schedule import QuietHours, Schedule, Window
 
 log = logging.getLogger(__name__)
 
@@ -325,13 +325,13 @@ class PluginConfig:
         return self.entry.level or self.plugin.level
 
     @property
-    def show_in_quiet_time(self) -> bool:
-        """Whether it may be shown in quiet time (at level ``interrupt``): the user's choice,
+    def show_in_quiet_hours(self) -> bool:
+        """Whether it may be shown in quiet hours (at level ``interrupt``): the user's choice,
         or the plugin's default; always ``False`` when the plugin doesn't offer it."""
-        default = self.plugin.show_in_quiet_time
+        default = self.plugin.show_in_quiet_hours
         if default is None:
             return False
-        chosen = self.entry.show_in_quiet_time
+        chosen = self.entry.show_in_quiet_hours
         return default if chosen is None else chosen
 
     @property
@@ -724,7 +724,7 @@ class _Checker:
         if not isinstance(windows, list) or not isinstance(quiet, dict | None):
             self.add(
                 "error",
-                "write [schedule.quiet] above the quiet time, and [[schedule.window]] (two "
+                "write [schedule.quiet] above the quiet hours, and [[schedule.window]] (two "
                 "brackets) above each window",
                 key="schedule",
             )
@@ -734,7 +734,7 @@ class _Checker:
                 hint = _did_you_mean(key, ("quiet", "window"))
                 self.add("warning", f"unknown setting {key!r}{hint}", ("schedule",), key)
         if quiet is not None:
-            quiet = self._span(quiet, QuietTime, ("schedule.quiet",), "[schedule.quiet]")
+            quiet = self._span(quiet, QuietHours, ("schedule.quiet",), "[schedule.quiet]")
         checked: list[tuple[int, Window]] = []
         for index, block in enumerate(windows):
             section = ("schedule.window", index)
@@ -752,7 +752,7 @@ class _Checker:
         return Schedule(quiet, tuple(window for _, window in checked))
 
     def _span(self, block: Any, model: type, section: tuple, where: str) -> Any:
-        """A checked quiet time or window, or ``None``."""
+        """Checked quiet hours or a checked window, or ``None``."""
         if not isinstance(block, dict):
             self.add("error", "must be a part with from and to", section, None, where)
             return None
@@ -1007,20 +1007,20 @@ class _Checker:
                 next((k for k in checked.missing if k in block), None),
                 where,
             )
-        if entry.show_in_quiet_time is not None:
+        if entry.show_in_quiet_hours is not None:
             why = None
-            if plugin.show_in_quiet_time is None:
+            if plugin.show_in_quiet_hours is None:
                 why = f"the plugin {plugin.type} doesn't offer it"
             elif checked.level == "rotation":
                 why = "its level is rotation, and only level interrupt can use it"
             elif checked.level == "alert":
-                why = "its level is alert, and alerts always appear in quiet time"
+                why = "its level is alert, and alerts always appear in quiet hours"
             if why:
                 self.add(
                     "warning",
-                    f"show_in_quiet_time has no effect: {why}",
+                    f"show_in_quiet_hours has no effect: {why}",
                     section,
-                    "show_in_quiet_time",
+                    "show_in_quiet_hours",
                     where,
                 )
         if checked.level == "rotation" and checked.refresh == entry.display_time:

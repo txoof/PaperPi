@@ -382,7 +382,7 @@ def quiet_of(text):
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
-def test_quiet_time_takes_the_place_of_the_commented_example(newline):
+def test_quiet_hours_takes_the_place_of_the_commented_example(newline):
     text = example.example_config().replace("\n", newline)
     new = config_file.set_quiet(text, QUIET)
     help_text = f"https://txoof.github.io/PaperPi/schedule/{newline}[schedule.quiet]{newline}"
@@ -392,7 +392,7 @@ def test_quiet_time_takes_the_place_of_the_commented_example(newline):
     assert "schedule" not in tomllib.loads(config_file.remove_quiet(new))
 
 
-def test_quiet_time_is_added_at_the_end_and_removed_again():
+def test_quiet_hours_is_added_at_the_end_and_removed_again():
     text = CONFIG + '# password\npassword_hash = "x"'  # no newline at the end
     new = config_file.set_quiet(text, QUIET | {"note": "off"})
     assert new.startswith(text + "\n\n[schedule.quiet]\n")
@@ -413,7 +413,7 @@ def test_a_comment_below_a_removed_part_does_not_join_the_part_above():
     assert config_file.remove_quiet(above + quiet + below) == above + below
 
 
-def test_removing_quiet_time_keeps_what_is_commented_out_below_it():
+def test_removing_quiet_hours_keeps_what_is_commented_out_below_it():
     quiet = '\n[schedule.quiet]\nfrom = "23:00"\n# until the morning\nto = "07:00"\n'
     below = '\n# My windows\n#[[schedule.window]]\n#from = "08:00"\n'
     assert config_file.remove_quiet(CONFIG + quiet + below) == CONFIG + below
@@ -423,7 +423,7 @@ def test_removing_quiet_time_keeps_what_is_commented_out_below_it():
     assert config_file.remove_quiet(CONFIG + quiet + below + window) == CONFIG + below + window
 
 
-def test_the_example_is_not_used_where_settings_would_move_into_quiet_time():
+def test_the_example_is_not_used_where_settings_would_move_into_quiet_hours():
     text = '#[schedule.quiet]\nconfig_version = 1\n[display]\ntype = "virtual"\n'
     new = config_file.set_quiet(text, QUIET)
     assert new.startswith(text) and quiet_of(new) == QUIET
@@ -481,7 +481,7 @@ def mark(text, index):
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
-def test_a_window_goes_after_the_last_window_quiet_time_or_at_the_end(newline):
+def test_a_window_goes_after_the_last_window_quiet_hours_or_at_the_end(newline):
     base = CONFIG.replace("\n", newline)
     first = config_file.add_window(base, MORNING | {"days": None, "update_every": None})
     assert first.startswith(base) and windows_of(first) == [MORNING]

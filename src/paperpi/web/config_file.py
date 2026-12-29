@@ -382,7 +382,7 @@ def set_web(text: str, values: Mapping[str, Any], defaults: Mapping[str, Any] | 
 
 def set_quiet(text: str, values: Mapping[str, Any]) -> str:
     """``text`` with settings in ``[schedule.quiet]`` changed, as :func:`set_display` does
-    (``None``: taken out). A file without quiet time gets the part: in place of the
+    (``None``: taken out). A file without quiet hours gets the part: in place of the
     commented-out example (``#[schedule.quiet]``) when it has one, else at its end. Raises
     :class:`UnknownScheduleForm`."""
     data = load(text)
@@ -403,7 +403,7 @@ def _with_quiet_part(text: str, expected: dict[str, Any]) -> str:
         if number not in scan.in_string and re.match(r"#\s*\[schedule\.quiet\]\s*$", line):
             new = [*lines[:number], "[schedule.quiet]" + newline, *lines[number + 1 :]]
             try:
-                # Not when settings further down would become part of quiet time.
+                # Not when settings further down would become part of quiet hours.
                 return _checked("".join(new), expected)
             except UnknownForm:
                 pass

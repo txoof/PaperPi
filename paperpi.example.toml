@@ -87,13 +87,14 @@ type = "basic_clock"
 # When it is shown: alert, interrupt or rotation. Leave it out to use the plugin's suggestion (shown
 # below)
 # level = "rotation"
-# Seconds on screen per turn, when several plugins take turns
+# Seconds the plugin is displayed in the rotation
 # display_time = 120
-# Seconds between updates (at least 5). Leave it out to use the plugin's suggestion (shown below)
+# Seconds between plugin updates (at least 5). Leave it out to use the plugin's suggestion (shown
+# below)
 # refresh = 60
 # Seconds one update may take before it is stopped
 # time_limit = 60
-# Which layout (see "Layouts" above). Leave it out to use the first
+# Layout used to draw the plugin (see "Layouts" above). Leave it out to use the first
 # layout = "time"
 # Alert plugins only: seconds before a dismissed alert comes back, if the plugin still reports it
 # alert_reminder = 3600
@@ -133,12 +134,13 @@ place = "Berlin"
 # "mph", "knots"
 # wind = "m/s"
 # --- Settings every plugin has (all of them are in the first block) ---
-# Seconds between updates (at least 5). Leave it out to use the plugin's suggestion (shown below)
+# Seconds between plugin updates (at least 5). Leave it out to use the plugin's suggestion (shown
+# below)
 # refresh = 1800
 # When it is shown: alert, interrupt or rotation. Leave it out to use the plugin's suggestion (shown
 # below)
 # level = "rotation"
-# Which layout (see "Layouts" above). Leave it out to use the first
+# Layout used to draw the plugin (see "Layouts" above). Leave it out to use the first
 # layout = "hours_12"
 
 # met_no: The weather for the next 12 hours from met.no: temperature, rain and wind.
@@ -167,10 +169,11 @@ place = "Rio"
 # "mph", "knots"
 # wind = "m/s"
 # --- Settings every plugin has (all of them are in the first block) ---
-# Seconds between updates (at least 5). Leave it out to use the plugin's suggestion (shown below)
+# Seconds between plugin updates (at least 5). Leave it out to use the plugin's suggestion (shown
+# below)
 # refresh = 1800
 # When it is shown: alert, interrupt or rotation. Leave it out to use the plugin's suggestion (shown
 # below)
 # level = "rotation"
-# Which layout (see "Layouts" above). Leave it out to use the first
+# Layout used to draw the plugin (see "Layouts" above). Leave it out to use the first
 # layout = "hours_12"

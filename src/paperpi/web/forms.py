@@ -19,8 +19,8 @@ the values a sent form holds, checked the same way as the config file.
 - :func:`sections` puts the fields in foldable sections: "General" (the shared settings) and
   "Plugin settings" (the plugin's own, with a sub-section per ``setting(group=...)``). Each
   section's heading says what is filled in (issues #315, #331).
-- ``show_in_quiet_time`` is only on the form of a plugin that offers it, in the folded
-  sub-section, whose title then names quiet time too.
+- ``show_in_quiet_hours`` is only on the form of a plugin that offers it, in the folded
+  sub-section, whose title then names quiet hours too.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from ..plugin import Plugin, PluginEntry, group_of, helper_of, holds_secret, is_
 
 #: The shared settings shown first under "General"; the others are folded away in its
 #: sub-section "Time limit, alerts, storage" (agreed with txoof, M5 part 3a and #315; with
-#: ", quiet time" for a plugin that offers ``show_in_quiet_time``).
+#: ", quiet hours" for a plugin that offers ``show_in_quiet_hours``).
 COMMON = ("display_time", "refresh", "layout", "level")
 #: Settings of a ``[[plugin]]`` block the form doesn't change.
 NOT_IN_FORM = ("id", "type", "enabled")
@@ -144,13 +144,12 @@ def fields(
                 texts = ["true" if texts[-1] not in ("", "false") else "false"]
             elif kind == "choices":
                 texts = [t for t in texts if t]
+        text = _help(example.description(key, info, plugin))
         found.append(
             FormField(
                 key=key,
-                help=links.plain(example.description(key, info, plugin)),
-                help_parts=links.parts(
-                    example.description(key, info, plugin), f"/library/{plugin.type}/readme"
-                ),
+                help=links.plain(text),
+                help_parts=links.parts(text, f"/library/{plugin.type}/readme"),
                 kind=kind,
                 group=_group(key, plugin),
                 value="" if kind in ("secret", "choices") else (texts[-1] if texts else ""),
@@ -240,8 +239,8 @@ def sections(shown: Sequence[FormField]) -> list[Section]:
         return tuple(f for f in shown if f.group in kinds and not f.section)
 
     title = "Time limit, alerts, storage"
-    if any(f.key == "show_in_quiet_time" for f in shown):
-        title += ", quiet time"
+    if any(f.key == "show_in_quiet_hours" for f in shown):
+        title += ", quiet hours"
     more = Section(title, of("more"))
     subs = tuple(Section(title, tuple(found)) for title, found in group.items())
     general = Section("General", of("name", "common"), (more,))
@@ -335,8 +334,8 @@ def _blank(field: FormField) -> bool:
 def _infos(plugin: Plugin) -> dict[str, FieldInfo]:
     """Every setting the form shows, with its description."""
     entry = {k: v for k, v in PluginEntry.model_fields.items() if k not in NOT_IN_FORM}
-    if plugin.show_in_quiet_time is None:
-        del entry["show_in_quiet_time"]
+    if plugin.show_in_quiet_hours is None:
+        del entry["show_in_quiet_hours"]
     return entry | dict(plugin.settings.model_fields)
 
 
@@ -375,6 +374,14 @@ def _plain_type(annotation: Any) -> Any:
         parts = [a for a in typing.get_args(annotation) if a is not type(None)]
         return parts[0] if len(parts) == 1 else annotation
     return annotation
+
+
+def _help(text: str) -> str:
+    """A setting's description as the page shows it: a sentence, without what only helps in
+    the config file and the manual ("Leave it out to ...", the way to the README's part)."""
+    text = re.sub(r"[.;]? *\bleave it out (to|for) [^.]*", "", text, flags=re.IGNORECASE)
+    text = text.replace(' (see "Layouts" above)', "").strip()
+    return text if text.endswith((".", "!", "?")) else f"{text}."
 
 
 def _limit(info: FieldInfo, *names: str) -> Any:

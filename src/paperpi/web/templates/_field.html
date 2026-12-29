@@ -13,11 +13,12 @@
   {# A browser sends nothing for a box that is off, so "false" goes first. #}
   <input type="hidden" name="{{ f.key }}" value="false">
   <label class="check"><input type="checkbox" name="{{ f.key }}" value="true"
-    {%- if f.value == "true" %} checked{% endif %}> {{ help(f) }} <code>{{ f.key }}</code></label>
+    {%- if f.value == "true" %} checked{% endif %}> <span>{{ help(f) }}
+      <code class="key">{{ f.key }}</code></span></label>
   {% else %}
   <label for="setting-{{ f.key }}">{{ help(f) }}
     {%- if f.required %} <span class="required">(required)</span>{% endif %}
-    <code>{{ f.key }}</code></label>
+    <code class="key">{{ f.key }}</code></label>
   {% if f.kind == "choice" %}
   <select id="setting-{{ f.key }}" name="{{ f.key }}">
     {# Else the browser would pick, and Save would write, the first choice. #}

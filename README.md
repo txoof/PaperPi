@@ -51,7 +51,7 @@ sudo paperpi-install update
 | [Web Interface](https://txoof.github.io/PaperPi/web-interface/) | Every page of the web interface |
 | [Plugins](https://txoof.github.io/PaperPi/plugins/) | All plugins and their settings |
 | [Understanding Plugin Schedules](https://txoof.github.io/PaperPi/take-turns/) | How plugins take turns on the screen |
-| [Resting the Screen and Schedules](https://txoof.github.io/PaperPi/schedule/) | Quiet time at night, and other plugins at other times of the day |
+| [Schedules](https://txoof.github.io/PaperPi/schedule/) | Quiet hours at night, and other plugins at other times of the day |
 | [Update and Uninstall](https://txoof.github.io/PaperPi/update/) | Getting a new version, going back, removing PaperPi |
 | [Troubleshooting](https://txoof.github.io/PaperPi/troubleshooting/) | What to do when the screen or web page does not work |
 | [What's New](https://txoof.github.io/PaperPi/changelog/) | What the newest version brings, and what is planned |

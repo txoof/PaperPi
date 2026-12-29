@@ -32,7 +32,7 @@ from . import links, plugins
 from .config import MODES, DisplaySettings, WebSettings
 from .example import _DISPLAY_SHOWN, help_text, suggested, toml_value
 from .plugin import Plugin, PluginEntry, is_required
-from .schedule import QuietTime, Window
+from .schedule import QuietHours, Window
 
 #: The manual's address; links to it are written as links between pages (see site_links).
 SITE = "https://txoof.github.io/PaperPi/"
@@ -54,7 +54,7 @@ _WORDING = {
     ' (see "Layouts" above)': " (see the plugin's page)",
 }
 #: Shared settings whose default is the plugin's suggestion (see example.suggested).
-_SUGGESTED = ("refresh", "level", "layout", "storage_mb", "storage_days", "show_in_quiet_time")
+_SUGGESTED = ("refresh", "level", "layout", "storage_mb", "storage_days", "show_in_quiet_hours")
 _NETWORK = {
     "internet": "the internet",
     "home": "a device on your home network",
@@ -108,7 +108,7 @@ def settings_page() -> str:
     # The names in the file: "from" and "to", not the names in the code.
     quiet, window = (
         {info.alias or key: info for key, info in model.model_fields.items()}
-        for model in (QuietTime, Window)
+        for model in (QuietHours, Window)
     )
     return f"""\
 # Settings reference
@@ -140,10 +140,10 @@ The defaults of `width`, `height` and `mode` are those of the 9.7" screen. `mode
 ## The schedule: `[schedule]` {{ #schedule }}
 
 Optional: without it, the plugins take turns at all times. It says when the screen rests and
-which plugins take turns when; see [Resting the Screen and Schedules](schedule.md). Changes
+which plugins take turns when; see [Schedules](schedule.md). Changes
 apply at once.
 
-The quiet time, `[schedule.quiet]`:
+The quiet hours, `[schedule.quiet]`:
 
 {settings_table(quiet)}
 Each window is one `[[schedule.window]]` block:
@@ -154,7 +154,7 @@ Each window is one `[[schedule.window]]` block:
 Each plugin on the screen is one `[[plugin]]` block. Every block has an `id` (made by the
 web interface: the plugin type and 8 letters and digits) and a `type` (which plugin), and
 can have the settings below. Its own settings are on [the plugin's page](plugins/index.md).
-"The plugin's suggestion" is on that page too. `show_in_quiet_time` is offered only by plugins
+"The plugin's suggestion" is on that page too. `show_in_quiet_hours` is offered only by plugins
 about things that happen now, such as the music players; their pages give the default and why.
 
 {settings_table({"id": entry["id"], "type": entry["type"]} | common, suggestion)}"""

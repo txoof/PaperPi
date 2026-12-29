@@ -355,29 +355,41 @@ def test_the_layout_is_named_by_its_title_in_a_heading():
 
 
 @pytest.mark.parametrize("plugin_type", ["lms_client", "librespot_client"])
-def test_show_in_quiet_time_is_a_check_box_with_the_default_and_why(plugin_type):
+def test_show_in_quiet_hours_is_a_check_box_with_the_default_and_why(plugin_type):
     plugin = plugins.load(plugin_type)
-    field = by_key(forms.fields(plugin, {}))["show_in_quiet_time"]
+    field = by_key(forms.fields(plugin, {}))["show_in_quiet_hours"]
     assert (field.kind, field.group, field.value, field.default) == ("check", "more", "true", "on")
-    assert field.help.endswith(plugin.show_in_quiet_time_reason)
+    assert field.help.endswith(plugin.show_in_quiet_hours_reason)
     assert field.help_parts[0][0] == field.help
     [general, *_] = forms.sections(forms.fields(plugin, {}))
-    assert general.subs[0].title == "Time limit, alerts, storage, quiet time"
+    assert general.subs[0].title == "Time limit, alerts, storage, quiet hours"
 
 
-def test_unticking_show_in_quiet_time_saves_false_and_ticking_removes_it():
+def test_unticking_show_in_quiet_hours_saves_false_and_ticking_removes_it():
     plugin = plugins.load("lms_client")
     block = {"id": "m", "type": "lms_client", "server": "s:9000", "player": "K"}
-    off = forms.read(plugin, block, {"show_in_quiet_time": [""]})
-    assert off.changes == {"show_in_quiet_time": False}
-    block["show_in_quiet_time"] = False
-    on = forms.read(plugin, block, {"show_in_quiet_time": ["", "true"]})
-    assert on.changes == {"show_in_quiet_time": None}
+    off = forms.read(plugin, block, {"show_in_quiet_hours": [""]})
+    assert off.changes == {"show_in_quiet_hours": False}
+    block["show_in_quiet_hours"] = False
+    on = forms.read(plugin, block, {"show_in_quiet_hours": ["", "true"]})
+    assert on.changes == {"show_in_quiet_hours": None}
 
 
-def test_other_plugins_have_no_show_in_quiet_time():
+def test_other_plugins_have_no_show_in_quiet_hours():
     plugin = plugins.load("basic_clock")
-    found = forms.fields(plugin, {"show_in_quiet_time": True})
-    assert "show_in_quiet_time" not in by_key(found)
+    found = forms.fields(plugin, {"show_in_quiet_hours": True})
+    assert "show_in_quiet_hours" not in by_key(found)
     [general, *_] = forms.sections(found)
     assert general.subs[0].title == "Time limit, alerts, storage"
+
+
+def test_help_is_a_sentence_without_advice_about_the_config_file():
+    help_ = {f.key: f.help for f in forms.fields(plugins.load("basic_clock"), {})}
+    assert help_["name"] == "Name shown in the web interface."
+    assert help_["refresh"] == "Seconds between plugin updates (at least 5)."
+    assert help_["layout"] == "Layout used to draw the plugin."
+    assert help_["storage_days"].endswith("are removed (0 = keep them).")
+    for plugin_type in plugins.available():
+        for field in forms.fields(plugins.load(plugin_type), {}):
+            assert "leave it out" not in field.help.lower(), (plugin_type, field.key)
+            assert field.help[-1] in ".!?" and ".." not in field.help, (plugin_type, field.key)

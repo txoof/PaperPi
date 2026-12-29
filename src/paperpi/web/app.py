@@ -45,7 +45,7 @@ Address            What it does
                    ``/system/screen/undo`` and ``/system/screen/back`` put back the
                    screen in use or the previous one), ``/system/restart`` restarts
                    PaperPi when it runs as a service; ``/system/schedule`` Change
-                   schedule… (quiet time and the list of time windows; applies at once),
+                   schedule… (quiet hours and the list of time windows; applies at once),
                    ``/system/schedule/window/new`` adds a window,
                    ``/system/schedule/window/<i>`` changes and ``.../<i>/remove``
                    removes window i (counted from 0); ``/system/web/keep`` keeps new

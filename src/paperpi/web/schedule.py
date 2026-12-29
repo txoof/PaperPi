@@ -1,9 +1,9 @@
 """The schedule on the web interface: the overview on the Screen & system page, the quiet
-time form of the Change schedule page, and the pages of the time windows.
+hours form of the Change schedule page, and the pages of the time windows.
 
 - :func:`overview` reads the ``[schedule]`` part of the config file and says it twice: as a
   week of bars (:meth:`~paperpi.schedule.Schedule.at` decides what each part of a day is,
-  so a window wins over quiet time) and in words, with what applies now.
+  so a window wins over quiet hours) and in words, with what applies now.
 - :func:`quiet_form` gives the form's values, and :func:`with_quiet` checks the sent form
   and writes it into ``[schedule.quiet]`` (:func:`config_file.set_quiet`).
 - :func:`window_form` and :func:`with_window` do the same for one ``[[schedule.window]]``
@@ -22,7 +22,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from .. import config, limits, plugins
 from ..config import folder_name
-from ..schedule import DAYS, WEEK, ClockTime, QuietTime, Schedule, Window
+from ..schedule import DAYS, WEEK, ClockTime, QuietHours, Schedule, Window
 from . import config_file, system
 from .plugins import listed
 
@@ -52,7 +52,7 @@ class Segment:
 
 @dataclass(frozen=True)
 class Line:
-    """The schedule in words: one line about quiet time, a window or the other times."""
+    """The schedule in words: one line about quiet hours, a window or the other times."""
 
     kind: str
     number: int | None
@@ -98,9 +98,9 @@ def overview(text: str, now: datetime) -> Overview:
     quiet = schedule.quiet
     if quiet is not None:
         named = quiet.plugin and folder_name(quiet.plugin) in turns
-        stays = name(quiet.plugin) if named else "the plugin shown last"
+        stays = name(quiet.plugin) if named else "the last shown plugin"
         when = f"{_times(quiet)}, every day; {stays} stays up"
-        lines.append(Line("quiet", None, "Quiet time", when))
+        lines.append(Line("quiet", None, "Quiet Hours", when))
     for number, window in enumerate(schedule.windows, 1):
         days = _days([DAYS.index(day) for day in window.days])
         who = "all plugins"
@@ -194,7 +194,7 @@ def _every(seconds: float | None) -> str:
 
 def _now(schedule: Schedule, now: datetime) -> str:
     period = schedule.at(now)
-    what = {"quiet": "quiet time", "normal": "every plugin takes turns,"}.get(period.kind)
+    what = {"quiet": "quiet hours", "normal": "every plugin takes turns,"}.get(period.kind)
     what = what or f"window {_number(schedule, period.window)}"
     end = period.end
     if end is None:
@@ -209,7 +209,7 @@ class QuietForm:
     values: dict[str, str]
     """on, from, to, plugin, note."""
     choices: tuple[tuple[str, str], ...]
-    """(value, text) of the plugin list, without "The plugin shown last"."""
+    """(value, text) of the plugin list, without "Last shown plugin"."""
 
 
 def quiet_form(text: str) -> QuietForm:
@@ -234,7 +234,7 @@ def quiet_form(text: str) -> QuietForm:
 
 
 def with_quiet(text: str, sent: Mapping[str, Sequence[str]]) -> str:
-    """``text`` with the quiet time of the sent form ``sent``. Raises
+    """``text`` with the quiet hours of the sent form ``sent``. Raises
     :class:`system.SectionErrors` when a value can't be used and
     :class:`config_file.EditError` when the file can't be changed."""
     one = _one(sent)
@@ -245,7 +245,7 @@ def with_quiet(text: str, sent: Mapping[str, Sequence[str]]) -> str:
     new["note"] = one.get("note") or "bottom"
     errors: dict[str, str] = {}
     try:
-        QuietTime.model_validate({key: new[key] for key in ("from", "to", "note")})
+        QuietHours.model_validate({key: new[key] for key in ("from", "to", "note")})
     except ValidationError as error:
         for problem in error.errors():
             # Without a place: from and to are the same time.

@@ -17,12 +17,12 @@
 {% if form %}
 {% set values = form["values"] %}
 <form method="post" action="/system/schedule">
-<section class="sec"><div class="sec-head"><h2>Quiet time</h2>
-  <p>Every day between two times, the screen keeps one picture. Alerts and music players can
-    still change it.</p></div>
+<section class="sec"><div class="sec-head"><h2>Quiet Hours</h2>
+  <p>Quiet hours apply every day between the set times. Alerts and interruptions, such as
+    music players, are still displayed.</p></div>
 <div class="sec-body">
   <div class="field">
-    {{ label("on", "Quiet time") }}
+    {{ label("on", "Quiet Hours") }}
     <div class="ctl">
       {# A browser sends nothing for a box that is off, so "false" goes first. #}
       <input type="hidden" name="on" value="false">
@@ -38,16 +38,16 @@
     </div>
     {% endfor %}
     <div class="field{% if errors.plugin %} wrong{% endif %}">
-      {{ label("plugin", "Picture that stays up", "Its picture is drawn once and stays up. A clock would soon show the wrong time.") }}
+      {{ label("plugin", "Plugin to display during sleep", "The selected plugin is displayed once, remains on the screen, and is not updated during sleep time. Clock plugins may be confusing!") }}
       <div class="ctl"><select name="plugin" aria-labelledby="name-plugin">
-        <option value="">The plugin shown last</option>
+        <option value="">Last shown plugin</option>
         {% for value, text in form.choices %}
         <option value="{{ value }}"{% if values.plugin == value %} selected{% endif %}>{{ text }}</option>
         {% endfor %}
       </select></div>
     </div>
     <div class="field{% if errors.note %} wrong{% endif %}">
-      {{ label("note", "\"Sleeping until\" line", "Says on the picture when quiet time ends.") }}
+      {{ label("note", "\"Sleeping until\" line", "Says on the picture when quiet hours end.") }}
       <div class="ctl"><div class="seg" role="radiogroup" aria-labelledby="name-note">
         {% for value, text in (("bottom", "At the bottom"), ("top", "At the top"), ("off", "No line")) %}
         <label><input class="sr-only" type="radio" name="note" value="{{ value }}"
@@ -63,7 +63,8 @@
 
 {% if schedule %}
 <section class="sec" id="windows"><div class="sec-head"><h2>Time windows</h2>
-  <p>At these times, only the plugins you choose take turns. A window wins over quiet time.</p></div>
+  <p>During these windows, only the selected plugins are shown in rotation. Windows that
+    overlap with quiet hours take priority and are displayed.</p></div>
 <div class="sec-body">
   {% if schedule.broken %}
   <p class="problem">The time windows can't be shown: the config file has an error.

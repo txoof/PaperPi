@@ -44,18 +44,18 @@ def test_without_a_schedule_there_is_no_week(extra):
     assert schedule.overview(BASE + extra, NOW) == schedule.Overview()
 
 
-def test_quiet_time_runs_past_midnight_every_day():
+def test_quiet_hours_runs_past_midnight_every_day():
     found = schedule.overview(BASE + QUIET, NOW)
     night = [(0, 420, "quiet"), (420, 1380, "normal"), (1380, 1440, "quiet")]
     assert parts(found) == [("Every day", night)]
     assert [(line.title, line.text) for line in found.lines] == [
-        ("Quiet time", "23:00 to 07:00, every day; the plugin shown last stays up"),
+        ("Quiet Hours", "23:00 to 07:00, every day; the last shown plugin stays up"),
         ("Other times", "every plugin takes turns"),
     ]
-    assert found.now == "Now: quiet time until 07:00"
+    assert found.now == "Now: quiet hours until 07:00"
 
 
-def test_a_window_wins_over_quiet_time_and_equal_days_are_grouped():
+def test_a_window_wins_over_quiet_hours_and_equal_days_are_grouped():
     found = schedule.overview(BASE + QUIET + 'plugin = "words"\n' + WINDOW, NOW)
     assert [days for days, _ in found.week] == ["Mon–Fri", "Sat–Sun"]
     assert parts(found)[0][1][:2] == [(0, 360, "quiet"), (360, 540, 1)]
@@ -63,7 +63,7 @@ def test_a_window_wins_over_quiet_time_and_equal_days_are_grouped():
     assert found.lines[1].text == (
         "06:00 to 09:00, Mon–Fri; Kitchen <words>, Clock; every 3 minutes"
     )
-    assert found.now == "Now: quiet time until 06:00"
+    assert found.now == "Now: quiet hours until 06:00"
     assert schedule.overview(BASE + QUIET + WINDOW, NOW.replace(hour=8)).now == (
         "Now: window 1 until 09:00"
     )
@@ -100,7 +100,7 @@ def test_windows_that_touch_have_different_colours():
 def test_an_unknown_plugin_is_left_out_and_a_broken_schedule_says_so():
     window = WINDOW.replace('"Words", "Clock"', '"gone"')
     found = schedule.overview(BASE + QUIET + 'plugin = "gone"\n' + window, NOW)
-    assert found.lines[0].text.endswith("the plugin shown last stays up")
+    assert found.lines[0].text.endswith("the last shown plugin stays up")
     assert "; no plugin that takes turns;" in found.lines[1].text
     assert schedule.overview(BASE + QUIET.replace("07:00", "23:00"), NOW).broken
 
@@ -109,7 +109,7 @@ def sent(**changes):
     return {key: [value] for key, value in (FORM | changes).items()}
 
 
-def test_turning_quiet_time_on_writes_only_what_differs_from_the_defaults():
+def test_turning_quiet_hours_on_writes_only_what_differs_from_the_defaults():
     text = schedule.with_quiet(BASE, sent())
     assert tomllib.loads(text)["schedule"] == {"quiet": {"from": "23:00", "to": "07:00"}}
 
@@ -150,7 +150,7 @@ def test_a_plugin_that_is_not_available_stays_selected():
 def test_plugins_that_are_not_shown_are_not_named():
     text = BASE.replace('type = "word_clock"', 'type = "word_clock"\nenabled = false')
     lines = schedule.overview(text + QUIET + 'plugin = "Words"\n' + WINDOW, NOW).lines
-    assert lines[0].text.endswith("the plugin shown last stays up")
+    assert lines[0].text.endswith("the last shown plugin stays up")
     assert "; Clock; every" in lines[1].text
 
 
@@ -188,7 +188,7 @@ def test_the_pages_show_save_and_escape_names(client, cfg):
     assert response.status_code == 303
     assert response.headers["location"] == "/system?done=schedule#schedule"
     page = client.get("/system?done=schedule").text
-    assert "Schedule saved." in page and "Now: quiet time until 07:00" in page
+    assert "Schedule saved." in page and "Now: quiet hours until 07:00" in page
     assert "Kitchen &lt;words&gt; stays up" in page and "<words>" not in page
     assert 'class="part-quiet"' in page
 
