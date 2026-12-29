@@ -5,7 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from paperpi import config
-from paperpi.web import auth, schedule, system
+from paperpi.schedule import DAYS
+from paperpi.web import auth, config_file, schedule, system
 from paperpi.web.app import create_app
 from paperpi.web.plugins import PluginEditor
 
@@ -78,6 +79,22 @@ def test_a_window_on_sunday_night_runs_into_monday():
     assert found.now == "Now: every plugin takes turns, until Sun 22:00"
     # Tomorrow, but later than now: without the day it would read as today.
     assert schedule.overview(BASE + window, datetime(2026, 3, 7, 10)).now.endswith("Sun 22:00")
+
+
+def test_windows_that_touch_have_different_colours():
+    def colors(*spans):
+        block = '[[schedule.window]]\nfrom = "{}:00"\nto = "{}:00"\nplugins = "all"\ndays = {}\n'
+        return schedule.overview(BASE + "".join(block.format(*s) for s in spans), NOW).colors
+
+    every = list(DAYS)
+    assert colors(("08", "10", every), ("10", "12", every), ("12", "14", every)) == (0, 1, 2)
+    # The fourth starts where the first one ends.
+    spans = [("08", "10", every), ("12", "13", every), ("14", "15", every), ("10", "11", every)]
+    assert colors(*spans) == (0, 1, 2, 1)
+    # From Sunday night into Monday morning.
+    assert colors(("22", "02", ["sun"]), ("05", "06", every), ("07", "08", every)) == (0, 1, 2)
+    week = [("22", "00", ["sun"]), ("05", "06", every), ("07", "08", every), ("00", "02", ["mon"])]
+    assert colors(*week)[3] != 0
 
 
 def test_an_unknown_plugin_is_left_out_and_a_broken_schedule_says_so():
@@ -165,7 +182,7 @@ def test_the_pages_show_save_and_escape_names(client, cfg):
     assert "Your plugins take turns all day." in page and 'href="/system/schedule"' in page
     page = client.get("/system/schedule").text
     assert "<h1>Change schedule</h1>" in page and "Kitchen &lt;words&gt;" in page
-    assert 'value="23:00"' in page and "Time windows are set" not in page
+    assert 'value="23:00"' in page and "No time windows." in page
 
     response = client.post("/system/schedule", data=FORM | {"plugin": "Words"})
     assert response.status_code == 303
@@ -190,3 +207,131 @@ def test_a_broken_schedule_links_to_the_warnings(client, cfg):
     response = client.get("/system")
     assert response.status_code == 200 and "schedule can't be shown" in response.text
     assert client.get("/system/schedule").status_code == 200
+
+
+NEW = {"days": list(DAYS), "from": "12:00", "to": "13:00", "which": "all", "turns": "normal"}
+
+
+def window_sent(**changes):
+    return {
+        key: value if isinstance(value, list) else [value] for key, value in (NEW | changes).items()
+    }
+
+
+def mark(text, index=0):
+    return config_file.window_mark(tomllib.loads(text)["schedule"]["window"][index])
+
+
+def save(text, index=0, **changes):
+    form = schedule.window_form(text, index)
+    old = form.values | {
+        "days": list(form.days),
+        "plugins": [value for value, _, ticked in form.rows if ticked],
+        "mark": form.mark,
+    }
+    return schedule.with_window(text, index, window_sent(**old | changes))
+
+
+def test_a_new_window_writes_no_defaults_and_keeps_the_order_of_the_plugins():
+    text = schedule.with_window(BASE, None, window_sent())
+    assert tomllib.loads(text)["schedule"]["window"] == [
+        {"from": "12:00", "to": "13:00", "plugins": "all"}
+    ]
+    changes = {"which": "only", "plugins": ["Words", "Clock"], "turns": "every"}
+    text = schedule.with_window(
+        BASE + QUIET, None, window_sent(days=["sun", "sat"], every="1.5", unit="minutes", **changes)
+    )
+    assert 'days = ["sat", "sun"]' in text and 'plugins = ["Words", "Clock"]' in text
+    assert "update_every = 90\n" in text
+
+
+def test_saving_a_window_unchanged_changes_nothing_and_one_change_keeps_the_rest():
+    text = BASE + WINDOW.replace('"Words", "Clock"', '"words", "Clock"') + "# end\n"
+    form = schedule.window_form(text, 0)
+    assert (form.values["every"], form.values["unit"]) == ("3", "minutes")
+    assert [row[0] for row in form.rows] == ["Words", "Clock"]
+    assert save(text) == text
+    assert save(text, to="09:30") == text.replace('to = "09:00"', 'to = "09:30"')
+    assert save(text, plugins=["Clock", "Words"]) == text.replace(
+        '"words", "Clock"', '"Clock", "Words"'
+    )
+    changed = save(text, days=list(DAYS), turns="normal")
+    assert "days" not in changed and "update_every" not in changed and "# end" in changed
+
+
+def test_the_seconds_of_a_window_as_a_person_may_write_them():
+    text = schedule.with_window(BASE, None, window_sent(turns="every", every="1,5", unit="minutes"))
+    assert tomllib.loads(text)["schedule"]["window"][0]["update_every"] == 90
+    odd = BASE + WINDOW.replace("180", "100.12345")
+    assert save(odd) == odd
+    huge = schedule.window_form(BASE + WINDOW.replace("180", "1" + "0" * 400), 0)
+    assert huge.values["every"] == ""
+
+
+def test_a_plugin_that_is_not_available_stays_ticked_in_a_window():
+    text = BASE + WINDOW.replace('"Words", "Clock"', '"gone", "Clock"')
+    assert schedule.window_form(text, 0).rows[0] == ("gone", "gone (not available)", True)
+    assert '"gone", "Clock"' in save(text, to="09:30")
+
+
+@pytest.mark.parametrize(
+    "changes, field",
+    [
+        ({"days": []}, "days"),
+        ({"from": ""}, "from"),
+        ({"to": "12:00"}, "to"),
+        ({"which": "only"}, "plugins"),
+        ({"which": "only", "plugins": ["nope"]}, "plugins"),
+        ({"turns": "every", "every": "x", "unit": "minutes"}, "every"),
+        ({"turns": "every", "every": "nan", "unit": "minutes"}, "every"),
+        ({"turns": "every", "every": "59", "unit": "seconds"}, "every"),
+        ({"turns": "every", "every": "200", "unit": "hours"}, "every"),
+        ({"from": "08:00"}, "from"),
+    ],
+)
+def test_a_window_value_that_cant_be_used_is_named_at_its_field(changes, field):
+    with pytest.raises(system.SectionErrors) as error:
+        schedule.with_window(BASE + WINDOW, None, window_sent(**changes))
+    assert list(error.value.errors) == [field]
+
+
+def test_an_overlap_past_the_end_of_the_week_names_the_other_window():
+    text = BASE + '[[schedule.window]]\ndays = ["sun"]\nfrom = "22:00"\nto = "02:00"\n'
+    text += 'plugins = "all"\n'
+    with pytest.raises(system.SectionErrors) as error:
+        schedule.with_window(text, None, window_sent(days=["mon"], **{"from": "01:00"}))
+    assert error.value.errors["from"] == (
+        "overlaps window 1 (22:00 to 02:00, Sun); change the days or times"
+    )
+    assert 'to = "03:00"' in save(text, to="03:00")  # not overlapping itself
+    with pytest.raises(config_file.EditError, match="Window 1 .* has an error"):
+        schedule.with_window(text.replace("22:00", "late"), None, window_sent())
+
+
+def test_the_window_pages_add_change_and_remove(client, cfg):
+    page = client.get("/system/schedule").text
+    assert "No time windows." in page and 'href="/system/schedule/window/new"' in page
+    page = client.get("/system/schedule/window/new").text
+    assert "Add a time window" in page and "Kitchen &lt;words&gt;" in page
+    assert "<words>" not in page and page.count('name="days"') == 7
+
+    response = client.post("/system/schedule/window/new", data=NEW)
+    assert response.headers["location"] == "/system?done=schedule#schedule"
+    page = client.get("/system/schedule").text
+    assert "12:00 to 13:00, every day; all plugins" in page
+    old = mark(cfg.read_text())
+
+    response = client.post("/system/schedule/window/0", data=NEW | {"mark": old, "to": "12:00"})
+    assert response.status_code == 400 and "From and to are the same" in response.text
+    assert client.get("/system/schedule/window/0").status_code == 200
+    response = client.post("/system/schedule/window/0", data=NEW | {"mark": old, "to": "14:00"})
+    assert response.status_code == 303
+    for address in ("/system/schedule/window/0", "/system/schedule/window/0/remove"):
+        response = client.post(address, data=NEW | {"mark": old})
+        assert response.status_code == 409 and "changed after this page" in response.text
+    for address in ("/system/schedule/window/5", "/system/schedule/window/5/remove"):
+        assert client.get(address).headers["location"] == "/system/schedule"
+    page = client.get("/system/schedule/window/0/remove").text
+    assert "Remove window 1?" in page and "12:00 to 14:00" in page
+    response = client.post("/system/schedule/window/0/remove", data={"mark": mark(cfg.read_text())})
+    assert response.status_code == 303 and "schedule" not in tomllib.loads(cfg.read_text())

@@ -17,6 +17,8 @@
   --warn-bg: #fcefcf;
   --bad: #a33c00;
   --bad-bg: #fbe4d8;
+  --win-0: #00669f; --win-0-bg: #c9e4f5; --win-1: #8a5a00; --win-1-bg: #fbdc9a; --win-2: #00694d;
+  --win-2-bg: #bfe6d8;
   --bezel: #2b2e31;
   --paper: #f4f2ea;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -28,6 +30,8 @@
     --chip: #2c3033; --accent: #8fd0f5; --accent-ink: #0b1d2a;
     --ok: #56b4e9; --ok-bg: #16303f; --warn: #f0c060; --warn-bg: #3a2e10;
     --bad: #f5a070; --bad-bg: #3d2216; --bezel: #0d0e0f; --paper: #d9d6cc;
+    --win-0: #56b4e9; --win-0-bg: #1b4a66; --win-1: #e69f00; --win-1-bg: #5c420c; --win-2: #2fc79b;
+    --win-2-bg: #0f4a39;
     color-scheme: dark;
   }
 }
@@ -36,6 +40,8 @@
   --chip: #2c3033; --accent: #8fd0f5; --accent-ink: #0b1d2a;
   --ok: #56b4e9; --ok-bg: #16303f; --warn: #f0c060; --warn-bg: #3a2e10;
   --bad: #f5a070; --bad-bg: #3d2216; --bezel: #0d0e0f; --paper: #d9d6cc;
+  --win-0: #56b4e9; --win-0-bg: #1b4a66; --win-1: #e69f00; --win-1-bg: #5c420c; --win-2: #2fc79b;
+  --win-2-bg: #0f4a39;
   color-scheme: dark;
 }
 
@@ -607,14 +613,16 @@ a.button { display: inline-block; text-decoration: none; font-size: 0.95rem; pad
 .sec-body > .buttons:first-child { margin-top: 0.7rem; }
 
 /* The schedule: a bar per group of days. Quiet time is striped and a window has its number,
-   so the bars don't rely on colour; the words below say the same. */
+   so the bars don't rely on colour (windows that touch have different ones); the words below say the same. */
 .week svg { display: block; width: 100%; overflow: visible; }
 .week .days { margin: 0.4rem 0 0.1rem; font-size: 0.85rem; font-weight: 500; }
 .week text, .week-words text { font-size: 0.75rem; fill: var(--ink); }
 .week .marks text { fill: var(--muted); }
 .part-normal { fill: var(--chip); }
 .part-quiet { fill: url(#stripes); }
-.part-window { fill: var(--ok-bg); stroke: var(--ok); }
+.part-window.color-0 { fill: var(--win-0-bg); stroke: var(--win-0); }
+.part-window.color-1 { fill: var(--win-1-bg); stroke: var(--win-1); }
+.part-window.color-2 { fill: var(--win-2-bg); stroke: var(--win-2); }
 .stripes rect { fill: var(--chip); }
 .stripes line { stroke: var(--ink); stroke-width: 3; }
 .week-words { list-style: none; margin: 0.6rem 0; padding: 0; font-size: 0.9rem; }
@@ -623,3 +631,10 @@ a.button { display: inline-block; text-decoration: none; font-size: 0.95rem; pad
 .sec input[type="time"] { width: 8rem; padding: 0.3rem 0.4rem; margin: 0; }
 .sec .wrong input[type="time"] { border: 2px solid var(--bad); }
 #quiet-fields .field:first-child { border-top: 1px solid var(--line); }
+.windows li { flex-wrap: wrap; }
+.windows span { flex: 1 1 16rem; }
+.order-list { list-style: none; margin: 0; padding: 0; }
+.order-list li { display: flex; gap: 0.5rem; align-items: center; padding: 0.15rem 0; }
+.order-list label { flex: 1; }
+.order-list .handle { display: block; position: static; width: auto; border: 0; background: none;
+  cursor: grab; touch-action: none; user-select: none; }

@@ -3,18 +3,15 @@
 {% set page = "system" %}
 {% block title %}Change schedule · PaperPi{% endblock %}
 
-{% macro label(key, name, help="") %}
-<div class="lbl"><span id="name-{{ key }}">{{ name }}</span>
-  {%- if help %}<span class="help">{{ help }}</span>{% endif %}
-  {%- if errors[key] %}<p class="problem">{{ errors[key]|sentence }}</p>{% endif %}</div>
-{% endmacro %}
+{% from "_label.html" import label with context %}
 
 {% block head %}<script src="/static/system.js" defer></script>{% endblock %}
 
 {% block main %}
 <p class="crumbs"><a href="/system">← Screen &amp; system</a></p>
 <h1>Change schedule</h1>
-<p class="lead">Choose when the screen rests. A saved change applies at once.</p>
+<p class="lead">Choose when the screen rests, and which plugins take turns when. A saved change
+  applies at once.</p>
 {% if problem %}<p class="problem">{{ problem|sentence }}</p>{% endif %}
 
 {% if form %}
@@ -59,13 +56,34 @@
       </div></div>
     </div>
   </div>
-  {% if form.windows %}
-  <p class="help">Time windows are set in the config file for now.
-    <a href="https://txoof.github.io/PaperPi/schedule/" target="_blank" rel="noopener">More about
-    the schedule</a></p>
-  {% endif %}
   <div class="buttons"><button type="submit">Save</button><a href="/system#schedule">Cancel</a></div>
 </div></section>
 </form>
+{% endif %}
+
+{% if schedule %}
+<section class="sec" id="windows"><div class="sec-head"><h2>Time windows</h2>
+  <p>At these times, only the plugins you choose take turns. A window wins over quiet time.</p></div>
+<div class="sec-body">
+  {% if schedule.broken %}
+  <p class="problem">The time windows can't be shown: the config file has an error.
+    <a href="/warnings">See Warnings</a></p>
+  {% else %}
+  <ul class="week-words windows">
+    {% for line in schedule.lines if line.kind == "window" %}
+    <li><svg aria-hidden="true"><rect class="part-window color-{{ schedule.colors[line.number - 1] }}"
+        width="100%" height="100%"/><text x="50%" y="75%" text-anchor="middle">{{ line.number }}</text></svg>
+      <span><b>{{ line.title }}:</b> {{ line.text }}</span>
+      <a href="/system/schedule/window/{{ line.number - 1 }}"
+        aria-label="Edit window {{ line.number }}">Edit</a>
+      <a href="/system/schedule/window/{{ line.number - 1 }}/remove"
+        aria-label="Remove window {{ line.number }}">Remove…</a></li>
+    {% else %}
+    <li>No time windows.</li>
+    {% endfor %}
+  </ul>
+  <div class="buttons"><a class="button" href="/system/schedule/window/new">Add a time window…</a></div>
+  {% endif %}
+</div></section>
 {% endif %}
 {% endblock %}

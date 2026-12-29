@@ -406,6 +406,13 @@ def test_a_schedule_written_as_a_list_is_refused():
         config_file.remove_quiet(CONFIG + '[[schedule]]\n[schedule.quiet]\nfrom = "1:00"\n')
 
 
+def test_a_comment_below_a_removed_part_does_not_join_the_part_above():
+    above = 'config_version = 1\n[display]\ntype = "virtual"\n'
+    below = '\n# my clock\n[[plugin]]\nid = "a"\ntype = "basic_clock"\n'
+    quiet = '[schedule.quiet]\nfrom = "23:00"\nto = "07:00"\n'
+    assert config_file.remove_quiet(above + quiet + below) == above + below
+
+
 def test_removing_quiet_time_keeps_what_is_commented_out_below_it():
     quiet = '\n[schedule.quiet]\nfrom = "23:00"\n# until the morning\nto = "07:00"\n'
     below = '\n# My windows\n#[[schedule.window]]\n#from = "08:00"\n'
@@ -437,3 +444,105 @@ def test_an_inline_schedule_is_never_changed(inline):
     if "quiet" in inline:
         with pytest.raises(config_file.UnknownScheduleForm):
             config_file.remove_quiet(text)
+
+
+MORNING = {"from": "06:00", "to": "09:00", "plugins": ["Clock"]}
+WINDOWS = """
+# morning
+[[schedule.window]]
+from = "06:00" # early
+to = "09:00"
+plugins = [
+  "Clock",  # first
+  "Words",
+]
+# tight below the first
+
+# noon
+[[schedule.window]]
+from = "12:00"
+to = "13:00"
+plugins = "all"
+
+# evening
+[[schedule.window]]
+from = "18:00"
+to = "19:00"
+plugins = "all"
+"""
+
+
+def windows_of(text):
+    return tomllib.loads(text)["schedule"]["window"]
+
+
+def mark(text, index):
+    return config_file.window_mark(windows_of(text)[index])
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_a_window_goes_after_the_last_window_quiet_time_or_at_the_end(newline):
+    base = CONFIG.replace("\n", newline)
+    first = config_file.add_window(base, MORNING | {"days": None, "update_every": None})
+    assert first.startswith(base) and windows_of(first) == [MORNING]
+    assert "days" not in first and "update_every" not in first
+    quiet = base + f"{newline}[schedule.quiet]{newline}from = '23:00'{newline}to = '05:00'{newline}"
+    after = f"{newline}# late{newline}[[plugin]]{newline}id = 'Late'{newline}"
+    new = config_file.add_window(quiet + after, MORNING)
+    assert new.startswith(quiet + newline + "[[schedule.window]]") and new.endswith(after)
+    last = base + WINDOWS.replace("\n", newline) + after
+    new = config_file.add_window(last, MORNING | {"update_every": 60})
+    assert new.index('from = "18:00"') < new.index("update_every = 60") < new.index("# late")
+    assert new.count("\n") == new.count(newline) and len(windows_of(new)) == 4
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_changing_a_window_keeps_the_rest_and_replaces_a_list_over_several_lines(newline):
+    text = (CONFIG + WINDOWS).replace("\n", newline)
+    new = config_file.set_window(text, 0, mark(text, 0), {"to": "10:00"})
+    assert new == text.replace('to = "09:00"', 'to = "10:00"')
+    new = config_file.set_window(text, 0, mark(text, 0), {"plugins": ["Words"], "days": ["sat"]})
+    assert windows_of(new)[0]["plugins"] == ["Words"] and windows_of(new)[0]["days"] == ["sat"]
+    assert f'plugins = ["Words"]{newline}days = ["sat"]{newline}# tight' in new
+    assert 'from = "06:00" # early' in new and new.count("\n") == new.count(newline)
+    assert config_file.set_window(new, 0, mark(new, 0), {"days": None}) == new.replace(
+        f'days = ["sat"]{newline}', ""
+    )
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_removing_windows_keeps_the_comments_of_the_others(newline):
+    text = (CONFIG + WINDOWS).replace("\n", newline)
+    first = config_file.remove_window(text, 0, mark(text, 0))
+    assert "# morning" not in first and "# tight below" in first and "# noon" in first
+    middle = config_file.remove_window(text, 1, mark(text, 1))
+    assert "# noon" not in middle and "# evening" in middle and "# tight below" in middle
+    last = config_file.remove_window(text, 2, mark(text, 2))
+    assert last.endswith(f'plugins = "all"{newline}') and "# evening" not in last
+    none = config_file.remove_window(middle, 1, mark(middle, 1))
+    none = config_file.remove_window(none, 0, mark(none, 0))
+    assert "schedule" not in tomllib.loads(none)
+    empty = config_file.add_window(CONFIG + "[schedule]\n", MORNING)
+    assert tomllib.loads(config_file.remove_window(empty, 0, mark(empty, 0)))["schedule"] == {}
+
+
+def test_a_window_that_is_not_the_one_the_form_showed_is_left_alone():
+    text = CONFIG + WINDOWS
+    for index in (1, 3, -1):
+        with pytest.raises(config_file.ChangedMeanwhile):
+            config_file.remove_window(text, index, mark(text, 0))
+        with pytest.raises(config_file.ChangedMeanwhile):
+            config_file.set_window(text, index, mark(text, 0), {"to": "10:00"})
+
+
+@pytest.mark.parametrize(
+    "inline",
+    [
+        'schedule = { window = [{ from = "1:00", to = "2:00", plugins = "all" }] }\n',
+        '[schedule]\nwindow = [{ from = "1:00", to = "2:00", plugins = "all" }]\n',
+        "[schedule]\nwindow = []\n",
+    ],
+)
+def test_windows_written_on_one_line_are_refused(inline):
+    with pytest.raises(config_file.UnknownScheduleForm):
+        config_file.add_window(inline + CONFIG, MORNING)

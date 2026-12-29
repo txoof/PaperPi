@@ -1,0 +1,6 @@
+{#- The name of a field on the schedule pages, with its help and what is wrong with it. -#}
+{% macro label(key, name, help="") %}
+<div class="lbl"><span id="name-{{ key }}">{{ name }}</span>
+  {%- if help %}<span class="help">{{ help }}</span>{% endif %}
+  {%- if errors[key] %}<p class="problem">{{ errors[key]|sentence }}</p>{% endif %}</div>
+{% endmacro %}

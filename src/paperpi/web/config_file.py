@@ -7,10 +7,13 @@
 - The plugin changes (:func:`move`, :func:`move_to`, :func:`remove`, :func:`set_enabled`,
   :func:`set_settings`, :func:`add`) work on the file's text, one ``[[plugin]]`` block at a
   time; :func:`set_display`, :func:`set_web` and :func:`set_quiet` change settings in
-  ``[display]``, ``[web]`` and ``[schedule.quiet]`` the same way. The comment
+  ``[display]``, ``[web]`` and ``[schedule.quiet]`` the same way, and
+  :func:`add_window`, :func:`set_window` and :func:`remove_window` change the
+  ``[[schedule.window]]`` blocks. The comment
   lines just above a ``[[plugin]]`` line (with a blank line above them) belong to that
   block: they move with it and are removed with it. A comment at the end of a setting's
-  line (such as ``enabled =``) is lost when that setting is changed.
+  line (such as ``enabled =``) is lost when that setting is changed, and so are comments
+  inside a window's list written over several lines.
 - Every change is checked before it is saved: PaperPi must read the new text back as exactly
   the old settings plus the change. A file written in a way these functions don't
   understand (for example a ``[[plugin]]`` line written differently, or a value line
@@ -426,19 +429,118 @@ def remove_quiet(text: str) -> str:
     at = [n for n, (_, name) in enumerate(scan.headers) if name == "schedule.quiet"]
     if len(at) != 1:
         raise UnknownScheduleForm()
+    left = {key: value for key, value in schedule.items() if key != "quiet"}
+    return _without_part(data, scan, at[0], left)
+
+
+def window_mark(block: Any) -> str:
+    """A short mark of one loaded ``[[schedule.window]]`` block, for a form to tell which
+    window it was made for."""
+    return fingerprint(repr(block))
+
+
+def add_window(text: str, values: Mapping[str, Any]) -> str:
+    """``text`` with a new ``[[schedule.window]]`` block holding ``values`` (``None``: left
+    out), after the last window, or else after ``[schedule.quiet]``, or else at the end.
+    Raises :class:`UnknownScheduleForm`."""
+    data, scan, schedule, at = _windows(text)
+    lines = _ended(scan.lines)
+    newline = _newline(lines)
+    settings = {k: example.plain(v) for k, v in values.items() if v is not None}
+    block = "".join(
+        [f"[[schedule.window]]{newline}"]
+        + [f"{_key(k)} = {example.toml_value(v)}{newline}" for k, v in settings.items()]
+    )
+    after = at or [n for n, (_, name) in enumerate(scan.headers) if name == "schedule.quiet"]
+    place = len(lines)
+    if after:
+        place = _last_setting(scan, after[-1])
+        # A comment right below the last setting stays with it.
+        while place < len(lines) and lines[place].lstrip().startswith("#"):
+            place += 1
+    before, rest = "".join(lines[:place]), "".join(lines[place:])
+    gap = "" if not before or before.endswith(newline * 2) else newline
+    if rest and lines[place].strip():
+        block += newline
+    windows = [*schedule.get("window", []), settings]
+    try:
+        return _checked(
+            before + gap + block + rest, data | {"schedule": schedule | {"window": windows}}
+        )
+    except UnknownForm:
+        raise UnknownScheduleForm() from None
+
+
+def set_window(text: str, index: int, expected_window: str, values: Mapping[str, Any]) -> str:
+    """``text`` with settings of window ``index`` changed (``None``: taken out).
+    ``expected_window`` is its :func:`window_mark` as the form saw it. A value written over
+    several lines is replaced as a whole. Raises :class:`ChangedMeanwhile` and
+    :class:`UnknownScheduleForm`."""
+    data, scan, schedule, at = _windows(text, index, expected_window)
+    windows = list(schedule["window"])
+    header = scan.headers[at[index]][0]
+    end = _last_setting(scan, at[index])
+    new, windows[index] = _with_values(
+        scan, header, end, windows[index], values, {}, UnknownScheduleForm, multiline=True
+    )
+    try:
+        return _checked(new, data | {"schedule": schedule | {"window": windows}})
+    except UnknownForm:
+        raise UnknownScheduleForm() from None
+
+
+def remove_window(text: str, index: int, expected_window: str) -> str:
+    """``text`` without window ``index``, with comments handled as :func:`remove_quiet`
+    handles them. Raises :class:`ChangedMeanwhile` and :class:`UnknownScheduleForm`."""
+    data, scan, schedule, at = _windows(text, index, expected_window)
+    left = {key: value for key, value in schedule.items() if key != "window"}
+    windows = [w for n, w in enumerate(schedule["window"]) if n != index]
+    return _without_part(data, scan, at[index], left | ({"window": windows} if windows else {}))
+
+
+def _windows(
+    text: str, index: int | None = None, expected_window: str = ""
+) -> tuple[dict[str, Any], _Scan, dict[str, Any], list[int]]:
+    """The loaded settings, the scan, ``[schedule]`` and the places in ``scan.headers`` of
+    the ``[[schedule.window]]`` lines; with ``index``, window ``index`` is checked."""
+    data = load(text)
+    scan = _scan(text)
+    schedule = data.get("schedule", {})
+    windows = schedule.get("window", []) if isinstance(schedule, dict) else None
+    at = [n for n, (_, name) in enumerate(scan.headers) if name == "schedule.window"]
+    if not isinstance(windows, list) or len(at) != len(windows):
+        raise UnknownScheduleForm()
+    if index is not None and (
+        not 0 <= index < len(windows) or window_mark(windows[index]) != expected_window
+    ):
+        raise ChangedMeanwhile()
+    return data, scan, schedule, at
+
+
+def _last_setting(scan: _Scan, place: int) -> int:
+    """The line after the last setting of the part that starts at ``scan.headers[place]``."""
+    header = scan.headers[place][0]
+    after = scan.headers[place + 1][0] if place + 1 < len(scan.headers) else len(scan.lines)
+    return 1 + max(
+        n
+        for n in range(header, after)
+        if scan.lines[n].strip() and not scan.lines[n].lstrip().startswith("#")
+    )
+
+
+def _without_part(data: dict[str, Any], scan: _Scan, place: int, left: dict[str, Any]) -> str:
+    """The text without the part at ``scan.headers[place]``; ``left``: what ``[schedule]``
+    holds then."""
     plain = [line.rstrip("\r\n") for line in scan.lines]
-    header = scan.headers[at[0]][0]
-    lowest = scan.headers[at[0] - 1][0] + 1 if at[0] else 0
-    start = _comments_above(plain, header, lowest)
-    after = scan.headers[at[0] + 1][0] if at[0] + 1 < len(scan.headers) else len(plain)
-    own = range(header, after)
-    end = 1 + max(n for n in own if plain[n].strip() and not plain[n].lstrip().startswith("#"))
-    if end < len(plain) and not plain[end].strip():
+    lowest = scan.headers[place - 1][0] + 1 if place else 0
+    start = _comments_above(plain, scan.headers[place][0], lowest)
+    end = _last_setting(scan, place)
+    # One of the blank lines around it goes too; the last one stays.
+    if end < len(plain) and not plain[end].strip() and (not start or not plain[start - 1].strip()):
         end += 1
     before = scan.lines[:start]
     while not any(line.strip() for line in plain[end:]) and before and not before[-1].strip():
         before = before[:-1]
-    left = {key: value for key, value in schedule.items() if key != "quiet"}
     expected = {key: value for key, value in data.items() if key != "schedule"}
     if left or any(name == "schedule" for _, name in scan.headers):
         expected["schedule"] = left
@@ -489,11 +591,12 @@ def _with_values(
     values: Mapping[str, Any],
     defaults: Mapping[str, Any],
     unknown: type[EditError],
+    multiline: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     """The file's text with the settings between line ``header`` (a ``[part]`` line) and
     ``own_end`` changed (see :func:`set_settings`), and the part's settings after it
-    (``current`` with the change). Raises ``unknown`` for a setting written over several
-    lines."""
+    (``current`` with the change). A setting written over several lines is replaced as a
+    whole with ``multiline``; else it raises ``unknown``."""
     lines = _ended(scan.lines)
     newline = _newline(lines)
     own = [n for n in range(header + 1, own_end) if n not in scan.in_string]
@@ -503,7 +606,10 @@ def _with_values(
     for key, value in values.items():
         at = _setting_line(lines, own, re.escape(key))
         if at is not None and not _one_line(lines[at]):
-            raise unknown()
+            last_line = _value_end(lines, at, own_end)
+            if not multiline or last_line == at:
+                raise unknown()
+            new.update(dict.fromkeys(range(at + 1, last_line + 1)))
         commented = _commented_setting(lines, own, key)
         if value is None:
             changed.pop(key, None)
