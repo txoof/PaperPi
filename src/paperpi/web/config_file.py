@@ -743,8 +743,6 @@ def copy(text: str, index: int, plugin_id: str, new_id: str, name: str) -> str:
                 copied.append(f"enabled = false{newline}")
         elif n == found.get("name"):
             copied.append(f"name = {example.toml_value(name)}{newline}")
-            if "enabled" not in found:
-                copied.append(f"enabled = false{newline}")
         elif n == found.get("enabled"):
             copied.append(f"enabled = false{newline}")
         else:

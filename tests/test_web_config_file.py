@@ -183,6 +183,30 @@ def test_copy_keeps_settings_and_comments_inside_the_block():
     assert new.count('id = "A"') == 1
 
 
+@pytest.mark.parametrize("enabled", ["", "enabled = true\n", "enabled = false\n"])
+@pytest.mark.parametrize("name", ["", 'name = "Hall"\n'])
+@pytest.mark.parametrize("id_first", [True, False])
+def test_copy_with_and_without_a_name_and_enabled(name, enabled, id_first):
+    lines = ['id = "A"\n', name + enabled]
+    text = "[[plugin]]\n" + "".join(lines if id_first else lines[::-1]) + 'type = "basic_clock"\n'
+    new = config_file.copy(text, 0, "A", "basic_clock-new", "Hall (copy)")
+    first, copied = tomllib.loads(new)["plugin"]
+    assert first == tomllib.loads(text)["plugin"][0]
+    assert copied == {
+        "id": "basic_clock-new",
+        "name": "Hall (copy)",
+        "type": "basic_clock",
+        "enabled": False,
+    }
+
+
+def test_every_plugin_of_the_example_config_can_be_copied():
+    text = example.example_config()
+    for index, block in enumerate(tomllib.loads(text)["plugin"]):
+        new = config_file.copy(text, index, block["id"], "new", "Copy")
+        assert tomllib.loads(new)["plugin"][index + 1]["id"] == "new"
+
+
 def test_saving_keeps_the_permissions(tmp_path):
     path = tmp_path / "paperpi.toml"
     path.write_text(CONFIG)
