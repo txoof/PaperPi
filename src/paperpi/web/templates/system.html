@@ -29,6 +29,7 @@
   <b>Save and apply</b>. Each part says when a change takes effect: <span class="when">at
   once</span> or <span class="when next">at the next start</span>.</p>
 {% if problem %}<p class="problem">{{ problem|sentence }}</p>{% endif %}
+{% if notice %}<div class="saved" role="status">{% for line in notice %}<p>{{ line }}</p>{% endfor %}</div>{% endif %}
 {% set saved_note %}{% if done %}<p class="saved" role="status">{{ done }}
   {%- if hand_edits %} Your hand edits to the config file were applied too.{% endif %}</p>{% endif %}{% endset %}
 {#- After Change schedule the page opens at that section, so its message is there. -#}
@@ -276,6 +277,39 @@
     <button class="quiet" type="button" id="leave-stay">Stay on this page</button></div>
 </div></dialog>
 {% endif %}
+
+<section class="sec" id="config-backup">
+  <div class="sec-head"><h2>Config backup</h2><p>Export the config to one file, or import a
+    config file.</p></div>
+  <div class="sec-body">
+    <p class="problem"><b>Warning:</b> The export contains your PaperPi settings, including
+      the web password and plugin API keys. Keep it somewhere safe and do not share it.</p>
+    <p class="help">Only the configuration is exported. Plugin files, slide shows and plugin
+      storage folders are not included.</p>
+    <div class="buttons"><a class="button" href="/system/config/export">Download config…</a>
+      <span class="help">A TOML file with all settings, including secrets.</span></div>
+    <form method="post" action="/system/config/export">
+      <label for="backup-export-path">Save the export on this Pi to</label>
+      <input id="backup-export-path" name="path" value="{{ backup_file }}">
+      <div class="buttons"><button type="submit">Save export on this Pi</button></div>
+    </form>
+    <h3>Import</h3>
+    <p class="help">Import checks the file before it is used. A bad file is refused and the
+      current config is not changed. A plugin that is not installed is kept but switched
+      off. The old config is saved next to the config file as
+      <code>&lt;name&gt;.before-import</code>.</p>
+    <form method="post" action="/system/config/import" enctype="multipart/form-data">
+      <label for="backup-upload">Upload a config file</label>
+      <input id="backup-upload" type="file" name="file" accept=".toml,text/plain">
+      <div class="buttons"><button type="submit">Import upload</button></div>
+    </form>
+    <form method="post" action="/system/config/import">
+      <label for="backup-import-path">Load a config file from this Pi</label>
+      <input id="backup-import-path" name="path" value="{{ backup_file }}">
+      <div class="buttons"><button type="submit">Import from this Pi</button></div>
+    </form>
+  </div>
+</section>
 
 <section class="sec" id="pi">
   <div class="sec-head"><h2>This Pi</h2><p>Measured now, and again every 30 seconds while this

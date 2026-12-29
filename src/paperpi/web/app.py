@@ -52,7 +52,9 @@ Address            What it does
                    removes window i (counted from 0); ``/system/web/keep`` keeps new
                    web settings on trial and ``/system/web/back`` goes back to the old
                    ones (the box on every page; ``/warnings/web-seen`` hides the note
-                   that it went back)
+                   that it went back); ``/system/config/export`` downloads the config
+                   (POST saves it on the frame's disk) and ``/system/config/import``
+                   uploads or loads a config file and applies it
 ``/static/...``    the style sheet, the home page's script, SortableJS (drag to change
                    the order) and htmx (a small JavaScript file that updates one part of
                    a page without loading the whole page again)
@@ -87,7 +89,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from .. import __version__, config, limits
+from .. import __version__, backup, config, limits
 from ..config import ConfigError, folder_name, read_text
 from ..logbook import Logbook
 from ..plugins import readme as readme_text
@@ -926,6 +928,7 @@ def create_app(
         status: int = 200,
         problem: str | None = None,
         wrong: system.SectionErrors | None = None,
+        notice: list[str] | None = None,
     ):
         try:
             text = read_config(editor.path)[1]
@@ -966,6 +969,8 @@ def create_app(
             problem=problem,
             errors=wrong.errors if wrong is not None else {},
             done=_SYSTEM_DONE.get(done, ""),
+            notice=notice or [],
+            backup_file=str(backup.disk_path("", state_dir or config.STATE_DIR)),
             hand_edits=request.query_params.get("hand") == "1",
             readable=text is not None,
             new_screen=system.screen_of(file_display) if new_screen and file_display else None,
@@ -1328,6 +1333,80 @@ def create_app(
             return system_page(request, 409, "PaperPi is not running now, so it can't be stopped.")
         controls.stop()
         return page(request, "stopping.html", service=can_restart())
+
+    @app.get("/system/config/export")
+    def export_config_download(request: Request):
+        current = file_web()
+        if current is not None and not current.login:
+            return system_page(
+                request,
+                403,
+                "The config can't be downloaded while login = false, because anyone on the "
+                "network could read the password and API keys. Run "
+                "sudo paperpi config export -o FILE on this Pi instead.",
+            )
+        try:
+            text = backup.export_text(editor.path)
+        except backup.BackupError as error:
+            return system_page(request, 409, str(error))
+        return Response(
+            text,
+            media_type="text/plain; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="paperpi-config.toml"'},
+        )
+
+    @app.post("/system/config/export", response_class=HTMLResponse)
+    async def export_config_disk(request: Request):
+        form = await request.form()
+        target = backup.disk_path(str(form.get("path", "")), state_dir or config.STATE_DIR)
+        try:
+            saved = await run_in_threadpool(
+                lambda: backup.write_export(editor.path, target, refuse_existing=True)
+            )
+        except backup.BackupError as error:
+            return system_page(request, 409, str(error))
+        return system_page(
+            request,
+            notice=[
+                f"Exported the config to {saved}.",
+                backup.EXPORT_WARNING,
+            ],
+        )
+
+    @app.post("/system/config/import", response_class=HTMLResponse)
+    async def import_config(request: Request):
+        form = await request.form()
+        upload = form.get("file")
+        path_text = str(form.get("path", "")).strip()
+        try:
+            if upload is not None and getattr(upload, "filename", ""):
+                data = await upload.read(limits.CONFIG_FILE_BYTES + 1)
+                text = backup.decode(data, "the uploaded file")
+            elif path_text:
+                target = backup.disk_path(path_text, state_dir or config.STATE_DIR)
+                text = await run_in_threadpool(backup.read_import, target)
+            else:
+                return system_page(
+                    request, 400, "Choose a file to upload, or type a file path on this Pi."
+                )
+            result = await run_in_threadpool(editor.import_config, text)
+        except (backup.BackupError, EditError) as error:
+            return system_page(request, 400, str(error))
+        notice = ["Config imported and applied like paperpi reload."]
+        notice += list(result.warnings)
+        if result.backup is not None:
+            notice.append(f"The old config was saved as {result.backup}.")
+        keeper.saved(file_web())
+        new_web = file_web()
+        if (
+            keeper.used is not None
+            and new_web is not None
+            and not keep.same_address(new_web, keeper.used)
+        ):
+            notice.append(
+                f"The new web address ({keep.describe(new_web)}) is used from the next start."
+            )
+        return system_page(request, notice=notice)
 
     @app.post("/logout")
     def logout():

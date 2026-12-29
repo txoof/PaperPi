@@ -22,7 +22,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .. import config, example, links, plugins
+from .. import backup, config, example, links, plugins
 from ..plugin import Plugin, PluginEntry, helper_of, label, new_id
 from . import config_file, forms, helpers, preview
 
@@ -178,6 +178,17 @@ class PluginEditor:
         if self._reload is not None:
             self._reload()
         return hand_edits
+
+    def import_config(self, text: str) -> backup.ImportResult:
+        """Import ``text`` as the config file, keep the old config, and apply it.
+
+        Raises :class:`paperpi.backup.BackupError` for a bad file; the current config
+        stays as it is then. After a change, PaperPi loads the file again like a reload.
+        """
+        result = backup.apply_import(self.path, text)
+        if self._reload is not None:
+            self._reload()
+        return result
 
     def undo(self, seen: str) -> Path:
         """Undo the hand edits: put the text PaperPi uses now back in the config file.
