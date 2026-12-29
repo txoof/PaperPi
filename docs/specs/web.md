@@ -11,6 +11,10 @@ What each page does is on [Web Interface](../web-interface.md). This page descri
 - **htmx** (a small script of about 15 KB) updates one part of a page without reloading it, such as the picture on the screen now or the list of warnings.
 - **A page that needs dragging** (the plugin list on the home page) uses a small library loaded as a plain file. Buttons do the same job, so everything works on a phone too.
 
+## Plugin list
+
+- **Copy** makes a new plugin block right below the old one, with a new ID, the name `<old name> (copy)`, every setting copied (also secrets), and switched off. The copy opens in its settings page so only what differs has to be changed. Secrets stay in the config file and are never sent to the browser.
+
 ## Plugin settings pages
 
 - **One page handles every plugin.** It reads the plugin's settings description and builds the form from it: number fields, lists to choose from, password fields for secrets.

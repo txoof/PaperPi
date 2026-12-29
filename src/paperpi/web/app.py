@@ -6,8 +6,8 @@ Address            What it does
 ``/``              the home page: the picture on the screen now (``/now`` is that part
                    of the page, asked for again every few seconds; ``/screen/picture``
                    the picture, ``?id=<id>`` a plugin's latest), and a card for each
-                   plugin in the config file: switch on or off, change the order, remove,
-                   settings (``/plugins/<n>/...?id=<id>``, n = place in the file,
+                   plugin in the config file: switch on or off, copy, change the order,
+                   remove, settings (``/plugins/<n>/...?id=<id>``, n = place in the file,
                    counted from 0, and the plugin's id to check it is still there)
 ``/screen/...``    ask the screen for something: ``skip``, ``refresh``, ``dismiss``,
                    ``show`` (Show now) and ``try-again`` (see :mod:`paperpi.scheduler`)
@@ -657,6 +657,21 @@ def create_app(
         except EditError as error:
             return refused(request, 409, str(error))
         return changed(request, "saved", hand_edits)
+
+    @app.post("/plugins/{index}/copy", response_class=HTMLResponse)
+    def copy(request: Request, index: int, plugin_id: _FormId = ""):
+        try:
+            hand_edits, new_id = editor.copy(index, plugin_id)
+        except EditError as error:
+            return home_page(request, 409, str(error))
+        try:
+            rows = editor.plugin_list().rows
+        except EditError:
+            rows = []
+        place = next((r.index for r in rows if r.id == new_id), None)
+        if place is None:
+            return saved("added", hand_edits, new_id)
+        return settings_saved(place, new_id, "added", hand_edits)
 
     @app.post("/plugins/{index}/enabled", response_class=HTMLResponse)
     def switch(request: Request, index: int, plugin_id: _FormId = "", on: str = Form("")):

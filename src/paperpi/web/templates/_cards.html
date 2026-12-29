@@ -56,7 +56,11 @@
           {%- if not card.row.enabled and card.row.missing %} disabled{% endif %}
           title="{{ 'Switch off' if card.row.enabled else 'Switch on' }}"><i></i>{{ "On" if card.row.enabled else "Off" }}</button>
       </form>
-      {% if card.row.id %}<a href="/plugins/{{ card.row.index }}/settings?id={{ card.row.id|urlencode }}">Settings</a>{% endif %}
+      {% if card.row.id %}<a href="/plugins/{{ card.row.index }}/settings?id={{ card.row.id|urlencode }}">Settings</a>
+      <form method="post" action="/plugins/{{ card.row.index }}/copy">
+        <input type="hidden" name="id" value="{{ card.row.id }}">
+        <button class="quiet" type="submit">Copy</button>
+      </form>{% endif %}
       <a href="/plugins/{{ card.row.index }}/remove?id={{ card.row.id|urlencode }}">Remove</a>
       <form class="order" method="post" action="/plugins/{{ card.row.index }}/move">
         <input type="hidden" name="id" value="{{ card.row.id }}">

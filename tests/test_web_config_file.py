@@ -164,6 +164,25 @@ def test_files_it_doesnt_understand_are_not_changed():
         config_file.move("[[plugin]\n", 0, "Clock", 1)
 
 
+def test_copy_keeps_settings_and_comments_inside_the_block():
+    text = (
+        '[[plugin]]\nid = "A"\ntype = "basic_clock"\n# keep this\nrefresh = 30\n'
+        '\n[[plugin]]\nid = "B"\ntype = "basic_clock"\n'
+    )
+    new = config_file.copy(text, 0, "A", "basic_clock-new", "A (copy)")
+    found = tomllib.loads(new)["plugin"]
+    assert [b["id"] for b in found] == ["A", "basic_clock-new", "B"]
+    assert found[1] == {
+        "id": "basic_clock-new",
+        "name": "A (copy)",
+        "type": "basic_clock",
+        "refresh": 30,
+        "enabled": False,
+    }
+    assert new.count("# keep this") == 2
+    assert new.count('id = "A"') == 1
+
+
 def test_saving_keeps_the_permissions(tmp_path):
     path = tmp_path / "paperpi.toml"
     path.write_text(CONFIG)
