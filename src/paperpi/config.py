@@ -958,6 +958,18 @@ class _Checker:
                     raise KeyError(plugin_type)
                 plugin = plugins.load(plugin_type)
             except KeyError:
+                if block.get("enabled") is False:
+                    # An imported config may hold a plugin from another frame: keep the
+                    # block off until the plugin is installed (issue #328).
+                    self.add(
+                        "warning",
+                        f"plugin type {plugin_type!r} is not installed; this plugin stays "
+                        "off until the plugin is installed",
+                        section,
+                        "type",
+                        where,
+                    )
+                    return None
                 hint = _did_you_mean(plugin_type, self.available)
                 self.add(
                     "error",

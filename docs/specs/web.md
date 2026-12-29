@@ -35,6 +35,14 @@ Plugins added later show up without changes to the web code.
 
 - **Stop PaperPi** asks the scheduler to end, after a confirmation on Screen & system. It works also when PaperPi was started by hand. The page says that PaperPi stops and tells the user how to start it again on the Pi: with `sudo systemctl start paperpi` when it ran as a service, or with the same command as before when it was started by hand. Without a running scheduler the route is refused.
 
+## Config backup
+
+- **Screen & system can export and import the config file.** The export holds all settings, including secrets (the web password and plugin API keys), so every export path shows a warning, and the exported file starts with the same warning as comments. Only the config is exported; plugin files, slide shows and storage folders are not included.
+- **Export** downloads a TOML file, or saves it to a path on the frame's disk (a relative path uses the state folder). **Import** accepts an uploaded file or a path on the frame's disk.
+- **Import checks the file first.** A bad file is refused with a message and the current config stays unchanged. Missing plugin blocks stay in the imported file but are switched off (`enabled = false`) and listed in a warning with how to install them. Plugin IDs stay as written.
+- **The old config is kept** next to the config file as `<name>.before-import`. The new config is saved atomically with the config file's permissions, and PaperPi loads it again like `paperpi reload`.
+- **The command line** has `paperpi config export [-o FILE]` and `paperpi config import FILE`. Export prints or writes the same warning; import saves the old copy, checks the file, and asks the running PaperPi to load it.
+
 ## Pictures
 
 | Where                    | What it shows                                                                                           |

@@ -39,6 +39,7 @@ from pydantic import ValidationError
 
 from . import (
     __version__,
+    backup,
     config,
     example,
     health,
@@ -311,6 +312,55 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     defaults.set_defaults(command=_web_defaults)
+
+    settings = commands.add_parser(
+        "config",
+        help="export or import the config file",
+        description=(
+            "Back up the config file as one file, or restore it. The export contains "
+            "secrets (the web password and plugin API keys), so keep it safe. Plugin "
+            "files and storage folders are not included."
+        ),
+    )
+    config_commands = settings.add_subparsers(dest="config_command", required=True)
+    export = config_commands.add_parser(
+        "export",
+        help="export the config file, including secrets",
+        description=(
+            "Export the current config as one TOML file. WARNING: the file contains your "
+            "web password and plugin API keys; keep it somewhere safe and do not share "
+            "it. Plugin files, slide shows and storage folders are not copied."
+        ),
+    )
+    export.add_argument("-o", "--output", type=Path, help="file to write (default: print it)")
+    export.add_argument(
+        "--config", type=Path, default=config.CONFIG_FILE, help=f"default: {config.CONFIG_FILE}"
+    )
+    export.set_defaults(command=_config_export)
+    restore = config_commands.add_parser(
+        "import",
+        help="check and import a config file",
+        description=(
+            "Check a config file and use it as the new config. A bad file is refused "
+            "and the current config stays as it is. Missing plugins stay in the file "
+            "but are switched off. The old config is saved next to it, and PaperPi "
+            "loads the new file again like paperpi reload."
+        ),
+    )
+    restore.add_argument("file", type=Path, help="config file to import")
+    restore.add_argument(
+        "--config", type=Path, default=config.CONFIG_FILE, help=f"default: {config.CONFIG_FILE}"
+    )
+    restore.add_argument(
+        "--state-dir", type=Path, default=config.STATE_DIR, help=f"default: {config.STATE_DIR}"
+    )
+    restore.add_argument(
+        "--health-file",
+        type=Path,
+        default=health.HEALTH_FILE,
+        help=f"where to read PaperPi's health report (default: {health.HEALTH_FILE})",
+    )
+    restore.set_defaults(command=_config_import)
     return parser
 
 
@@ -517,6 +567,43 @@ def _reset_password(args: argparse.Namespace) -> int:
         "home network can set it."
     )
     return 0
+
+
+def _config_export(args: argparse.Namespace) -> int:
+    print(f"WARNING: {backup.EXPORT_WARNING}", file=sys.stderr)
+    try:
+        if args.output is None:
+            print(backup.export_text(args.config), end="")
+            return 0
+        saved = backup.write_export(args.config, args.output)
+    except backup.BackupError as error:
+        print(f"paperpi: {error}", file=sys.stderr)
+        return 1
+    print(f"saved {saved}")
+    return 0
+
+
+def _config_import(args: argparse.Namespace) -> int:
+    try:
+        text = backup.read_import(args.file)
+        result = backup.apply_import(args.config, text)
+    except backup.BackupError as error:
+        print(f"paperpi: {error}", file=sys.stderr)
+        return 1
+    print("Config imported.")
+    for warning in result.warnings:
+        print(f"warning: {warning}")
+    if result.backup is not None:
+        print(f"the old config was saved as {result.backup}")
+    status, lines = reload.run(args.config, args.state_dir, args.health_file)
+    if status == reload.OK:
+        print("\n".join(lines))
+        return 0
+    if any("PaperPi is not running" in line for line in lines):
+        print("PaperPi is not running; it will use the new config when it starts.")
+        return 0
+    print("\n".join(lines), file=sys.stderr)
+    return status
 
 
 def _web_defaults(args: argparse.Namespace) -> int:
