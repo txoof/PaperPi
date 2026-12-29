@@ -11,6 +11,10 @@ What each page does is on [Web Interface](../web-interface.md). This page descri
 - **htmx** (a small script of about 15 KB) updates one part of a page without reloading it, such as the picture on the screen now or the list of warnings.
 - **A page that needs dragging** (the plugin list on the home page) uses a small library loaded as a plain file. Buttons do the same job, so everything works on a phone too.
 
+## Plugin list
+
+- **Copy** makes a new plugin block right below the old one, with a new ID, the name `<old name> (copy)`, every setting copied (also secrets), and switched off. The copy opens in its settings page so only what differs has to be changed. Secrets stay in the config file and are never sent to the browser.
+
 ## Plugin settings pages
 
 - **One page handles every plugin.** It reads the plugin's settings description and builds the form from it: number fields, lists to choose from, password fields for secrets.
@@ -27,6 +31,8 @@ Plugins added later show up without changes to the web code.
 - **Screen & system shows the `[schedule]` part** as a week of bars and in words, with what applies now (the Pi's local time). The bars are computed by the same rules the scheduler uses, so a window covers quiet hours. Windows have one of three colours, and two that touch have different ones. When the file has an error, the page links to Warnings instead.
 - **Change schedule** sets `[schedule.quiet]`. Other lines of the file stay as written; switching quiet hours off also takes out the comments just above it. New quiet hours take the place of the commented-out example, when the file has it. Quiet hours written in a way the web interface can't change safely are left alone.
 - **Change schedule also lists the time windows,** each with a page to change or remove it, and adds new ones. Settings left at their default are not written (every day, normal turns). Unchanged settings keep their lines and comments; a changed list written over several lines is written on one line. A window that overlaps another is refused. A form for a window that changed in the file meanwhile saves nothing. Windows written in a way the web interface can't change safely are left alone.
+
+- **Stop PaperPi** asks the scheduler to end, after a confirmation on Screen & system. It works also when PaperPi was started by hand. The page says that PaperPi stops and tells the user how to start it again on the Pi: with `sudo systemctl start paperpi` when it ran as a service, or with the same command as before when it was started by hand. Without a running scheduler the route is refused.
 
 ## Pictures
 

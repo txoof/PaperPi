@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% set logged_in = true %}
+{% set page = "system" %}
+{% block title %}PaperPi stops · PaperPi{% endblock %}
+{% block main %}
+<h1>PaperPi stops</h1>
+<p class="lead" role="status">PaperPi stops now. The web interface is gone until PaperPi starts
+  again. The screen follows the <b>When PaperPi stops</b> setting.</p>
+{% if service %}
+<p>To start PaperPi again, run <code>sudo systemctl start paperpi</code> on the Pi. Then open the
+  web interface at the same address.</p>
+{% else %}
+<p>PaperPi was started by hand, not as a service. To start it again, run the same command on the Pi
+  as before. Then open the web interface at the same address.</p>
+{% endif %}
+{% endblock %}

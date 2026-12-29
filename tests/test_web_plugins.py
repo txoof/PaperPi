@@ -309,6 +309,69 @@ def test_a_music_plugin_is_added_as_an_interrupt(client, cfg):
     assert "Shown only while music plays (interrupt)" in page
 
 
+def test_copying_a_plugin_adds_a_switched_off_copy_below_it(client, cfg, reloads):
+    response = client.post("/plugins/0/copy", data={"id": "Clock"})
+    assert response.status_code == 303
+    found = blocks(cfg)
+    assert len(found) == 4
+    made = found[1]
+    assert re.fullmatch(r"basic_clock-[0-9a-f]{8}", made["id"])
+    assert made == {
+        "id": made["id"],
+        "name": "Clock (copy)",
+        "type": "basic_clock",
+        "enabled": False,
+    }
+    assert names(cfg) == ["Clock", made["id"], "Weather", "Broken"]
+    assert response.headers["location"].startswith(
+        f"/plugins/1/settings?id={made['id']}&done=copied"
+    )
+    opened = client.get(response.headers["location"]).text
+    assert "This is the copy" in opened and "It is switched off" in opened
+    assert reloads == [1]
+    page = client.get("/").text
+    assert f'action="/plugins/{made["id"]}/settings"' not in page
+    assert 'action="/plugins/1/copy"' in page
+    # The settings of the old block are copied too.
+    response = client.post("/plugins/2/copy", data={"id": "Weather"})
+    assert response.status_code == 303
+    weather_copy = blocks(cfg)[3]
+    assert weather_copy["type"] == "met_no" and weather_copy["name"] == "Weather (copy)"
+    assert weather_copy["lat"] == 52.52 and weather_copy["lon"] == 13.40
+    assert weather_copy["enabled"] is False
+
+
+def test_copying_a_plugin_copies_its_secret_without_showing_it(client, cfg):
+    cfg.write_text(
+        CONFIG
+        + '\n[[plugin]]\nid = "Songs"\ntype = "lms_client"\n'
+        + 'server = "192.168.1.9:9000"\nplayer = "Kitchen"\npassword = "s3cret"\n'
+    )
+    response = client.post("/plugins/3/copy", data={"id": "Songs"})
+    assert response.status_code == 303
+    made = blocks(cfg)[4]
+    assert made["password"] == "s3cret" and made["enabled"] is False
+    page = client.get(response.headers["location"]).text
+    assert "s3cret" not in page
+    assert "set" in page.lower()
+    assert (
+        config.parse(cfg.read_text()).plugin(made["id"]).settings.password.get_secret_value()
+        == "s3cret"
+    )
+
+
+def test_copying_gets_an_id_not_in_use(client, cfg, monkeypatch):
+    made = iter(["Clock", "basic_clock-deadbeef"])
+    monkeypatch.setattr(web_plugins, "new_id", lambda plugin_type: next(made))
+    client.post("/plugins/0/copy", data={"id": "Clock"})
+    assert blocks(cfg)[1]["id"] == "basic_clock-deadbeef"
+
+
+def test_copying_refuses_a_block_changed_meanwhile(client, cfg):
+    response = client.post("/plugins/1/copy", data={"id": "Clock"})
+    assert response.status_code == 409 and cfg.read_text() == CONFIG
+
+
 @pytest.mark.parametrize(
     ("name", "problem"),
     [
@@ -438,6 +501,7 @@ def test_every_change_needs_a_log_in_and_a_form_from_paperpi(cfg):
     forms = {
         "/plugins/0/move": {"id": "Clock", "step": "down"},
         "/plugins/0/enabled": {"id": "Clock", "on": "0"},
+        "/plugins/0/copy": {"id": "Clock"},
         "/plugins/0/remove": {"id": "Clock"},
         "/library/word_clock": {"name": "Words"},
     }

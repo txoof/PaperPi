@@ -12,6 +12,7 @@ Every page has a menu at the top (on a phone: one **☰ Menu** button) and a **D
 - **Configured Plugins:** a card for each plugin, in the order they take turns, as a **List** or a **Grid**. Each card has the plugin's latest picture and its state (on screen now, next, waiting, paused after errors), and:
     - **Show now**: put it on the screen right away.
     - the switch: **On** or **Off**. A plugin with a required setting missing shows **Configuration Required** and can't be switched on yet.
+    - **Copy**: add a second one with the same settings (also passwords and API keys), right below it. The copy is switched off, and its Settings page opens so you can change what differs.
     - **Settings**, **Remove**, and arrows to move it up or down. **Change order** lets you drag the cards instead.
 
 ## Plugin Library
@@ -54,7 +55,7 @@ The settings of the whole of PaperPi, in sections. Each section says when a chan
 - **Schedule:** the week as bars and in words, and what applies now. **Change schedule…** sets the quiet hours: when the screen rests, which plugin is displayed then, and where its "Sleeping until" line goes. It also adds, changes and removes time windows: on which days and at what times only the plugins you choose take turns (see [Schedules](schedule.md)).
 - **Splash Screen & Fallback Plugin:** how long PaperPi's name and web address are shown at start (0: not at all), and the **Fallback clock**: a small clock when no plugin has anything to show (for example no music is playing), so you can tell the screen still works.
 - **Web interface:** the **Port** (the number after the colon in the address), who can reach it (**Reachable from**: every device on your home network, or only this Pi), **Ask for a password**, and **Change password…**. A new port is tried before it is saved.
-- **This Pi:** PaperPi's version, how long it has been running, the last screen write, its memory use, the free disk and the processor's temperature, with **Restart PaperPi**.
+- **This Pi:** PaperPi's version, how long it has been running, the last screen write, its memory use, the free disk and the processor's temperature, with **Restart PaperPi** and **Stop PaperPi**. **Stop PaperPi** stops PaperPi and its web interface, not the Pi; start PaperPi again on the Pi with `sudo systemctl start paperpi`.
 
 **After changing the port or address**, PaperPi restarts, and every page asks you to press **Keep these settings** within 5 minutes. If nobody does, or the new port can't be used, PaperPi goes back to the old address by itself, and the Warnings page says so.
 

@@ -15,6 +15,10 @@ A schedule is optional: if you don't set one, your plugins take turns as before.
 
 **"Leave by" times for Dutch public transport.** When you set a walking time for a stop, the [nl_openbaar_vervoer](plugins/nl_openbaar_vervoer.md) plugin now says "leave by 08:14" instead of counting down the minutes. The text stays right between two screen updates.
 
+**Copy a plugin.** **Copy** on the Home page adds a second plugin with the same settings, so you only change what differs.
+
+**Stop PaperPi from the web interface**, on **Screen & system**. To start it again, run `sudo systemctl start paperpi` on the Pi.
+
 ## Planned
 
 These are the next plans. They are not in PaperPi yet, have no date, and may still change.
