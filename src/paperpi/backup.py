@@ -16,6 +16,7 @@ import os
 import stat
 import tomllib
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from . import config, limits, plugins
@@ -66,15 +67,23 @@ def export_text(path: Path = config.CONFIG_FILE) -> str:
         config.parse(text, path.name)
     except config.ConfigError as error:
         raise BackupError(f"the config file can't be exported:\n{error}") from None
+    first = text.replace("\r\n", "\n").split("\n", 1)[0]
+    if first == "# PaperPi config export":
+        return text  # already an export: keep one warning header
     return EXPORT_HEADER + text
 
 
-def write_export(path: Path, target: Path) -> Path:
-    """Write the export of ``path`` to ``target``, readable only by its owner."""
+def write_export(path: Path, target: Path, refuse_existing: bool = False) -> Path:
+    """Write the export of ``path`` to ``target``, readable only by its owner.
+
+    With ``refuse_existing`` (the web interface), an existing file is never replaced.
+    """
     path = Path(path)
     target = Path(target).expanduser()
     if os.path.realpath(target) == os.path.realpath(path):
         raise BackupError("choose another file: that is the config file itself")
+    if refuse_existing and target.exists():
+        raise BackupError(f"choose another file: {target} is already there")
     text = export_text(path)
     try:
         write_atomic(target, text.encode("utf-8"), mode=0o600)
@@ -163,9 +172,13 @@ def prepare_import(text: str, source: str = "config") -> ImportResult:
                     ) from None
 
     try:
-        config.parse(current, source)
+        checked = config.parse(current, source)
     except config.ConfigError as error:
         raise BackupError(f"the config file can't be used:\n{error}") from None
+    errors = [problem for problem in checked.problems if problem.level == "error"]
+    if errors:
+        found = "\n".join(str(problem) for problem in errors)
+        raise BackupError(f"the config file can't be used:\n{found}")
 
     warnings = tuple(
         f"Plugin {shown!r} needs the plugin type {plugin_type!r}, which is not installed. "
@@ -182,6 +195,21 @@ def backup_path(path: Path) -> Path:
     return real.with_name(f"{real.name}{BACKUP_SUFFIX}")
 
 
+def _new_backup_path(path: Path) -> Path:
+    """A backup file name not used yet: ``<name>.before-import``, then dated names so an
+    older copy is never replaced."""
+    base = backup_path(path)
+    if not base.exists():
+        return base
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    candidate = base.with_name(f"{base.name}-{stamp}")
+    number = 2
+    while candidate.exists():
+        candidate = base.with_name(f"{base.name}-{stamp}-{number}")
+        number += 1
+    return candidate
+
+
 def _write_like(target: Path, data: bytes, config_path: Path) -> None:
     info = os.stat(config_path)
     geteuid = getattr(os, "geteuid", None)
@@ -192,21 +220,31 @@ def _write_like(target: Path, data: bytes, config_path: Path) -> None:
 def apply_import(path: Path, uploaded_text: str) -> ImportResult:
     """Check ``uploaded_text`` and use it as the config file ``path``.
 
-    The old config is kept as :func:`backup_path`. A bad file raises :class:`BackupError`
-    and leaves the config file unchanged. The new file is written atomically with the old
-    file's permissions.
+    The old config is kept as :func:`_new_backup_path` when the import changes it. A bad
+    file raises :class:`BackupError` and leaves the config file unchanged. When the config
+    file does not exist yet, the imported file is created (restore after a fresh install).
+    The new file is written atomically with the old file's permissions.
     """
     with config_file.LOCK:
-        path, old = config_file.read(path)
-        result = prepare_import(uploaded_text, path.name)
+        real = Path(os.path.realpath(path))
         try:
-            kept = backup_path(path)
-            _write_like(kept, old.encode("utf-8"), path)
-        except OSError as error:
-            raise BackupError(f"can't save the old config: {error}") from None
-        if result.text != old:
+            path, old = config_file.read(path)
+        except config_file.EditError as error:
+            if real.exists():
+                raise BackupError(f"can't read the current config file: {error}") from None
+            path, old = real, None
+        result = prepare_import(uploaded_text, path.name)
+        if old is not None and result.text == old:
+            return ImportResult(result.text, result.missing, result.warnings, None)
+        kept = None
+        if old is not None:
             try:
-                config_file.write(path, result.text)
-            except config_file.EditError as error:
-                raise BackupError(str(error)) from None
+                kept = _new_backup_path(path)
+                _write_like(kept, old.encode("utf-8"), path)
+            except OSError as error:
+                raise BackupError(f"can't save the old config: {error}") from None
+        try:
+            config_file.write(path, result.text)
+        except config_file.EditError as error:
+            raise BackupError(str(error)) from None
     return ImportResult(result.text, result.missing, result.warnings, kept)

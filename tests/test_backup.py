@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 from paperpi import backup, config, limits, reload
 from paperpi.cli import main
 from paperpi.web import auth, config_file
-from paperpi.web.app import create_app
+from paperpi.web.app import COOKIE, create_app
+from paperpi.web.password import hash_password
 from paperpi.web.plugins import PluginEditor
 
 CONFIG = """\
@@ -69,14 +70,28 @@ def cfg(tmp_path: Path) -> Path:
     return path
 
 
-def make_client(cfg: Path, reloads: list[int] | None = None) -> TestClient:
+def make_client(
+    cfg: Path, reloads: list[int] | None = None, web: config.WebSettings | None = None
+) -> TestClient:
     if reloads is None:
         reloads = []
+    settings = web or config.WebSettings(login=False)
     editor = PluginEditor(cfg, lambda: reloads.append(1))
     editor.loaded(cfg.read_text())
-    paperpi_auth = auth.Auth(cfg, config.WebSettings(login=False))
-    app = create_app(paperpi_auth, editor, state_dir=cfg.parent)
+    paperpi_auth = auth.Auth(cfg, settings)
+    app = create_app(paperpi_auth, editor, state_dir=cfg.parent, web=settings)
     return TestClient(app, follow_redirects=False, base_url=PI)
+
+
+def make_login_client(cfg: Path) -> TestClient:
+    stored = hash_password("correct horse")
+    settings = config.WebSettings(login=True, password_hash=stored)
+    editor = PluginEditor(cfg)
+    editor.loaded(cfg.read_text())
+    app = create_app(auth.Auth(cfg, settings), editor, state_dir=cfg.parent, web=settings)
+    client = TestClient(app, follow_redirects=False, base_url=PI)
+    client.cookies.set(COOKIE, auth.new_cookie(stored))
+    return client
 
 
 def test_export_text_has_the_secrets_and_files_warning(cfg: Path):
@@ -232,13 +247,23 @@ def test_the_system_page_shows_the_backup_section_and_warning(cfg: Path):
     assert "paperpi-backup.toml" in page
 
 
-def test_web_download_exports_with_warning_and_attachment(cfg: Path):
-    response = make_client(cfg).get("/system/config/export")
+def test_web_download_exports_with_warning_and_attachment(tmp_path: Path):
+    cfg = tmp_path / "paperpi.toml"
+    cfg.write_text(CONFIG.replace("login = false", "login = true"))
+    response = make_login_client(cfg).get("/system/config/export")
     assert response.status_code == 200
     assert response.headers["content-disposition"].startswith("attachment;")
     assert "paperpi-config.toml" in response.headers["content-disposition"]
     assert "WARNING" in response.text
-    assert tomllib.loads(response.text) == tomllib.loads(CONFIG)
+    assert tomllib.loads(response.text) == tomllib.loads(cfg.read_text())
+
+
+def test_web_download_is_refused_while_login_is_off(cfg: Path):
+    response = make_client(cfg).get("/system/config/export")
+    assert response.status_code == 403
+    assert "login = false" in response.text
+    assert "config export -o FILE" in response.text
+    assert "# PaperPi config export" not in response.text
 
 
 def test_web_save_export_on_disk_uses_state_dir_for_relative_paths(cfg: Path):
@@ -336,3 +361,139 @@ def test_config_file_keeps_working_after_missing_plugin_is_disabled(cfg: Path):
     assert text == cfg.read_text()
     loaded = config.parse(text)
     assert [p.entry.id for p in loaded.plugins] == ["Clock"]
+
+
+BAD_PLUGIN = (
+    CONFIG.replace("refresh = 60", 'refresh = "abc"')
+    + '\n[[plugin]]\nid = "Clock"\ntype = "basic_clock"\n'
+)
+
+NO_ID = """\
+config_version = 1
+[display]
+type = "virtual"
+
+[[plugin]]
+type = "not_installed_plugin"
+"""
+
+
+def test_import_refuses_plugin_block_mistakes_and_shows_them(cfg: Path):
+    with pytest.raises(backup.BackupError) as caught:
+        backup.apply_import(cfg, BAD_PLUGIN)
+    message = str(caught.value)
+    assert "refresh" in message and "Input should be a valid number" in message
+    assert "already used" in message
+    assert cfg.read_text() == CONFIG
+    assert not backup.backup_path(cfg).exists()
+
+
+def test_import_refuses_a_missing_plugin_without_id(cfg: Path):
+    with pytest.raises(backup.BackupError) as caught:
+        backup.apply_import(cfg, NO_ID)
+    message = str(caught.value)
+    assert "id" in message and "required" in message
+    assert "switched off" not in message
+    assert cfg.read_text() == CONFIG
+    assert not backup.backup_path(cfg).exists()
+
+
+def test_import_of_the_same_file_again_changes_nothing_and_keeps_the_copy(cfg: Path):
+    backup.apply_import(cfg, NEW)
+    kept = backup.backup_path(cfg)
+    assert kept.read_text() == CONFIG
+    result = backup.apply_import(cfg, NEW)
+    assert result.backup is None
+    assert cfg.read_text() == NEW
+    assert kept.read_text() == CONFIG
+    names = sorted(p.name for p in cfg.parent.iterdir() if ".before-import" in p.name)
+    assert names == ["paperpi.toml.before-import"]
+
+
+def test_import_keeps_an_older_copy_with_a_dated_name(cfg: Path):
+    backup.apply_import(cfg, NEW)
+    first = backup.backup_path(cfg)
+    third = NEW.replace("8082", "8083")
+    result = backup.apply_import(cfg, third)
+    assert result.backup is not None and result.backup != first
+    assert result.backup.name.startswith("paperpi.toml.before-import-")
+    assert first.read_text() == CONFIG
+    assert result.backup.read_text() == NEW
+    assert cfg.read_text() == third
+
+
+def test_web_save_export_refuses_to_replace_an_existing_file(cfg: Path):
+    existing = cfg.parent / "already.toml"
+    existing.write_text("keep me")
+    response = make_client(cfg).post("/system/config/export", data={"path": "already.toml"})
+    assert response.status_code == 409
+    assert "already there" in response.text
+    assert existing.read_text() == "keep me"
+
+
+def test_web_import_of_a_new_port_keeps_the_old_address_and_says_next_start(cfg: Path):
+    settings = config.WebSettings(login=False, port=8081)
+    client = make_client(cfg, web=settings)
+    response = client.post(
+        "/system/config/import",
+        files={"file": ("new.toml", NEW.encode(), "application/x-toml")},
+    )
+    assert response.status_code == 200
+    assert "used from the next start" in response.text
+    assert "port 8082" in response.text
+    assert "port = 8081" in (cfg.parent / "previous-web.toml").read_text()
+
+
+def test_cli_import_creates_the_config_when_there_is_none(tmp_path: Path, capsys, monkeypatch):
+    cfg = tmp_path / "paperpi.toml"
+    upload = tmp_path / "upload.toml"
+    upload.write_text(NEW)
+    monkeypatch.setattr(reload, "run", lambda *a, **k: (reload.OK, ["Applied."]))
+    code = main(
+        [
+            "config",
+            "import",
+            str(upload),
+            "--config",
+            str(cfg),
+            "--state-dir",
+            str(tmp_path / "state"),
+            "--health-file",
+            str(tmp_path / "health"),
+        ]
+    )
+    assert code == 0
+    assert "Config imported." in capsys.readouterr().out
+    assert cfg.read_text() == NEW
+    assert not backup.backup_path(cfg).exists()
+
+
+def test_cli_import_reports_an_unreadable_current_config(tmp_path: Path, capsys):
+    cfg = tmp_path / "paperpi.toml"
+    cfg.mkdir()  # a folder: the current config can't be read
+    upload = tmp_path / "upload.toml"
+    upload.write_text(NEW)
+    code = main(
+        [
+            "config",
+            "import",
+            str(upload),
+            "--config",
+            str(cfg),
+            "--state-dir",
+            str(tmp_path / "state"),
+            "--health-file",
+            str(tmp_path / "health"),
+        ]
+    )
+    assert code == 1
+    assert "can't read the current config file" in capsys.readouterr().err
+
+
+def test_export_of_an_export_keeps_one_warning_header(cfg: Path):
+    exported = backup.export_text(cfg)
+    imported = cfg.parent / "exported.toml"
+    imported.write_text(exported)
+    again = backup.export_text(imported)
+    assert again == exported
+    assert again.count("# PaperPi config export") == 1

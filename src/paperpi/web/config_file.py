@@ -116,6 +116,16 @@ def _write_like(target: Path, data: bytes, config_path: Path) -> None:
         # The new file keeps the config file's permissions and, when run with sudo, its
         # owner, so the PaperPi service can still read it.
         info = os.stat(config_path)
+    except FileNotFoundError:
+        # No config file yet (for example a restore after a fresh install): make one.
+        try:
+            write_atomic(target, data)
+        except OSError as error:
+            raise EditError(f"can't save {target}: {error}") from None
+        return
+    except OSError as error:
+        raise EditError(f"can't save {target}: {error}") from None
+    try:
         owner = (info.st_uid, info.st_gid) if os.geteuid() == 0 else None
         write_atomic(target, data, mode=stat.S_IMODE(info.st_mode), owner=owner)
     except OSError as error:

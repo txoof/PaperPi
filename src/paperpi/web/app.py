@@ -1336,6 +1336,15 @@ def create_app(
 
     @app.get("/system/config/export")
     def export_config_download(request: Request):
+        current = file_web()
+        if current is not None and not current.login:
+            return system_page(
+                request,
+                403,
+                "The config can't be downloaded while login = false, because anyone on the "
+                "network could read the password and API keys. Run "
+                "sudo paperpi config export -o FILE on this Pi instead.",
+            )
         try:
             text = backup.export_text(editor.path)
         except backup.BackupError as error:
@@ -1351,7 +1360,9 @@ def create_app(
         form = await request.form()
         target = backup.disk_path(str(form.get("path", "")), state_dir or config.STATE_DIR)
         try:
-            saved = await run_in_threadpool(backup.write_export, editor.path, target)
+            saved = await run_in_threadpool(
+                lambda: backup.write_export(editor.path, target, refuse_existing=True)
+            )
         except backup.BackupError as error:
             return system_page(request, 409, str(error))
         return system_page(
@@ -1385,6 +1396,16 @@ def create_app(
         notice += list(result.warnings)
         if result.backup is not None:
             notice.append(f"The old config was saved as {result.backup}.")
+        keeper.saved(file_web())
+        new_web = file_web()
+        if (
+            keeper.used is not None
+            and new_web is not None
+            and not keep.same_address(new_web, keeper.used)
+        ):
+            notice.append(
+                f"The new web address ({keep.describe(new_web)}) is used from the next start."
+            )
         return system_page(request, notice=notice)
 
     @app.post("/logout")
