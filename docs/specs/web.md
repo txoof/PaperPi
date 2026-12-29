@@ -9,6 +9,7 @@ What each page does is on [Web Interface](../web-interface.md). This page descri
 - **Inside `paperpi run`,** in its own thread, not as a separate program. It can tell the scheduler directly to apply a change, and it needs no extra Python process (about 40 MB of memory). If it can't start (for example the port is taken), the log says why and the screen keeps running.
 - **Pages are built on the Pi** from templates, with FastAPI (a Python web framework built on pydantic, the package that also checks the config file) and jinja2 (page templates). No build step and no second programming language.
 - **htmx** (a small script of about 15 KB) updates one part of a page without reloading it, such as the picture on the screen now or the list of warnings.
+- **After an update, browsers use the new files.** The addresses of the style sheet and the scripts hold PaperPi's version, and the browser asks each time whether a file it kept has changed.
 - **A page that needs dragging** (the plugin list on the home page) uses a small library loaded as a plain file. Buttons do the same job, so everything works on a phone too.
 
 ## Plugin list
@@ -18,7 +19,7 @@ What each page does is on [Web Interface](../web-interface.md). This page descri
 ## Plugin settings pages
 
 - **One page handles every plugin.** It reads the plugin's settings description and builds the form from it: number fields, lists to choose from, password fields for secrets.
-- **The page has two sections:** General (the settings every plugin has, with "Time limit, alerts, storage" folded inside; for a plugin that offers `show_in_quiet_time`, that check box is there too and the title is "Time limit, alerts, storage, quiet time") and the plugin's own settings, in the groups the plugin names.
+- **The page has two sections:** General (the settings every plugin has, with "Time limit, alerts, storage" folded inside; for a plugin that offers `show_in_quiet_hours`, that check box is there too and the title is "Time limit, alerts, storage, quiet hours") and the plugin's own settings, in the groups the plugin names.
 - **On Save,** the values are checked with the same description, and errors are shown next to their field. Only settings that changed are written to the config file, and a saved change applies at once ([The config file](config.md#applying-changes)).
 - **An empty field means the default.** A value changed back to the default is taken out of the file again.
 - **A secret field is always empty on the page.** Leaving it empty keeps the saved secret.
@@ -28,8 +29,8 @@ Plugins added later show up without changes to the web code.
 
 ## The schedule
 
-- **Screen & system shows the `[schedule]` part** as a week of bars and in words, with what applies now (the Pi's local time). The bars are computed by the same rules the scheduler uses, so a window covers quiet time. Windows have one of three colours, and two that touch have different ones. When the file has an error, the page links to Warnings instead.
-- **Change schedule** sets `[schedule.quiet]`. Other lines of the file stay as written; switching quiet time off also takes out the comments just above it. A new quiet time takes the place of the commented-out example, when the file has it. Quiet time written in a way the web interface can't change safely is left alone.
+- **Screen & system shows the `[schedule]` part** as a week of bars and in words, with what applies now (the Pi's local time). The bars are computed by the same rules the scheduler uses, so a window covers quiet hours. Windows have one of three colours, and two that touch have different ones. When the file has an error, the page links to Warnings instead.
+- **Change schedule** sets `[schedule.quiet]`. Other lines of the file stay as written; switching quiet hours off also takes out the comments just above it. New quiet hours take the place of the commented-out example, when the file has it. Quiet hours written in a way the web interface can't change safely are left alone.
 - **Change schedule also lists the time windows,** each with a page to change or remove it, and adds new ones. Settings left at their default are not written (every day, normal turns). Unchanged settings keep their lines and comments; a changed list written over several lines is written on one line. A window that overlaps another is refused. A form for a window that changed in the file meanwhile saves nothing. Windows written in a way the web interface can't change safely are left alone.
 
 - **Stop PaperPi** asks the scheduler to end, after a confirmation on Screen & system. It works also when PaperPi was started by hand. The page says that PaperPi stops and tells the user how to start it again on the Pi: with `sudo systemctl start paperpi` when it ran as a service, or with the same command as before when it was started by hand. Without a running scheduler the route is refused.

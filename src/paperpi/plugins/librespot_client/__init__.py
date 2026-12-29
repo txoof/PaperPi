@@ -523,8 +523,8 @@ PLUGIN = Plugin(
     ),
     refresh=10,
     level="interrupt",
-    show_in_quiet_time=True,
-    show_in_quiet_time_reason="When music starts playing, the screen should respond.",
+    show_in_quiet_hours=True,
+    show_in_quiet_hours_reason="When music starts playing, the screen should respond.",
     helpers={
         "find": Helper(
             find,

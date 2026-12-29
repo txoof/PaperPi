@@ -244,6 +244,8 @@ main > .login-screen { margin-top: 1.75rem; max-width: 22rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; margin-top: 0.5rem;
   align-items: center; }
 .actions a { font-size: 0.95rem; }
+/* A button that looks like the links next to it. */
+.actions button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; }
 .order { margin-left: auto; display: flex; gap: 0.25rem; }
 .order button { padding: 0.1rem 0.55rem; }
 .in-grid { display: none; }
@@ -338,6 +340,8 @@ dialog.window:has(.look-view) { width: min(44rem, calc(100% - 32px)); }
 .settings h2 { font-size: 1.05rem; margin-top: 1.5rem; }
 .settings .field { margin: 0.9rem 0; }
 .settings .field > label { display: block; margin: 0 0 0.25rem; }
+/* The setting's name in the config file, on a line of its own. */
+.settings .key { display: block; width: fit-content; margin-top: 0.15rem; }
 .settings select { padding: 0.3rem 0.4rem; }
 .settings label.check { display: flex; gap: 0.4rem; align-items: center; margin: 0.25rem 0; }
 .settings label.check input { width: auto; display: inline; margin: 0; }
@@ -612,7 +616,7 @@ a.button { display: inline-block; text-decoration: none; font-size: 0.95rem; pad
   border-color: var(--accent); font-weight: 500; }
 .sec-body > .buttons:first-child { margin-top: 0.7rem; }
 
-/* The schedule: a bar per group of days. Quiet time is striped and a window has its number,
+/* The schedule: a bar per group of days. Quiet hours are striped and a window has its number,
    so the bars don't rely on colour (windows that touch have different ones); the words below say the same. */
 .week svg { display: block; width: 100%; overflow: visible; }
 .week .days { margin: 0.4rem 0 0.1rem; font-size: 0.85rem; font-weight: 500; }

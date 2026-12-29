@@ -1,6 +1,6 @@
 # PaperPi
 
-PaperPi is a lovely, quiet, slow internet e-Paper radio. No loud colors, no busy animations, just a lovely selection of the information you want without buzz and distraction. PaperPi rotates through your choice of plugin screens at the pace you choose.
+PaperPi is a lovely, quiet, slow internet e-Paper radio. No loud colors, no busy animations, just a lovely selection of the information you want without buzz and distraction. PaperPi rotates through your choice of plugin screens at the pace you choose. It can [rest at night and follow a schedule](schedule.md), too.
 
 ![The Home page of PaperPi's web interface](images/web/home-light.png)
 
@@ -59,8 +59,9 @@ Then open the web interface at the address the screen shows: [First Setup](first
 - [Web Interface](web-interface.md): Getting around the interface
 - [Update and Uninstall](update.md): Updating, rolling back and uninstalling PaperPi
 - [Understanding Plugin Schedules](take-turns.md): Display time, refresh, and the levels rotation, interrupt and alert
+- [Schedules](schedule.md): Quiet hours at night, and other plugins at other times of the day
 - [Troubleshooting](troubleshooting.md): Basic troubleshooting steps
-- [What's New](changelog.md): Changelog!
+- [What's New](changelog.md): What the newest version brings, and what is planned
 
 **Plugins**
 

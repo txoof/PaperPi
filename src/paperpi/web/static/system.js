@@ -168,7 +168,7 @@
     waveshareModel();
   }
 
-  // Change schedule: the other fields only show while quiet time is on.
+  // Change schedule: the other fields only show while quiet hours are on.
   function quietFields() {
     var on = document.getElementById("quiet-on");
     if (!on) return;

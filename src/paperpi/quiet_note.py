@@ -1,4 +1,4 @@
-"""The line "Sleeping until 08:00" on the picture that stays up in quiet time.
+"""The line "Sleeping until 08:00" on the picture that stays up in quiet hours.
 
 The plugin draws its picture a little lower than the screen (see :func:`strip_height`), and
 :func:`add_note` draws the line in the strip that is left, so nothing is covered.
@@ -33,7 +33,7 @@ def _layout(height: int) -> Layout:
 
 
 def note_text(end: datetime) -> str:
-    """What the line says when quiet time ends at ``end``."""
+    """What the line says when quiet hours end at ``end``."""
     return f"Sleeping until {end:%H:%M}"
 
 

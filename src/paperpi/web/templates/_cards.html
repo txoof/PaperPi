@@ -59,7 +59,7 @@
       {% if card.row.id %}<a href="/plugins/{{ card.row.index }}/settings?id={{ card.row.id|urlencode }}">Settings</a>
       <form method="post" action="/plugins/{{ card.row.index }}/copy">
         <input type="hidden" name="id" value="{{ card.row.id }}">
-        <button class="quiet" type="submit">Copy</button>
+        <button class="link" type="submit">Copy</button>
       </form>{% endif %}
       <a href="/plugins/{{ card.row.index }}/remove?id={{ card.row.id|urlencode }}">Remove</a>
       <form class="order" method="post" action="/plugins/{{ card.row.index }}/move">

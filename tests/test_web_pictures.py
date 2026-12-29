@@ -422,7 +422,7 @@ def test_the_library_shows_drawn_pictures_and_waits_for_the_others(tmp_path, rea
     assert "<span>3 layouts · Look closer</span></a>" in page
     assert f"<h2>{look}Clock</a></h2>" in page
     assert '<a class="add" href="/library/basic_clock">+ Add</a>' in page
-    assert "drawn at your screen's size with the plugin's\nsample data" in page
+    assert "shown at the configured screen size, with sample data\nprovided" in page
     assert 'hx-get="/library/word_clock/picture"' in page  # not drawn yet
     picture = client.get(f"/library/pictures/{name}")
     assert picture.status_code == 200 and picture.headers["content-type"] == "image/png"

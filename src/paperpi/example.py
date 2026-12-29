@@ -109,7 +109,7 @@ def plugin_block(
     ``name`` it is shown with); ``None`` means "not set". Every other setting of the plugin
     follows as a comment with its default. With ``shared``, all shared settings (display
     time, ...) are listed too; otherwise only ``refresh``, ``level`` and ``layout``, whose
-    defaults depend on the plugin. ``show_in_quiet_time`` is listed for the plugins that
+    defaults depend on the plugin. ``show_in_quiet_hours`` is listed for the plugins that
     offer it, and for no other.
 
     Raises ``ValueError`` for an unknown setting or a value the plugin would not accept, so
@@ -118,8 +118,8 @@ def plugin_block(
     """
     own = plugin.settings.model_fields
     entry = dict(PluginEntry.model_fields)
-    if plugin.show_in_quiet_time is None:
-        del entry["show_in_quiet_time"]
+    if plugin.show_in_quiet_hours is None:
+        del entry["show_in_quiet_hours"]
     values = {k: v for k, v in (values or {}).items() if v is not None}
     for key in values:
         if key in _FIXED or key not in own | entry:
@@ -152,15 +152,15 @@ def plugin_block(
     shown = suggested(plugin)
     lines += _settings(own, values, {})
     if shared:
-        keys = [k for k in entry if k not in (*_FIXED, "name", "show_in_quiet_time")]
+        keys = [k for k in entry if k not in (*_FIXED, "name", "show_in_quiet_hours")]
         lines.append("# --- Settings every plugin has ---")
     else:
         keys = ["refresh", "level", "layout"]
         lines.append("# --- Settings every plugin has (all of them are in the first block) ---")
     lines += _settings({k: entry[k] for k in keys}, values, shown)
-    if "show_in_quiet_time" in entry and "show_in_quiet_time" not in values:
+    if "show_in_quiet_hours" in entry and "show_in_quiet_hours" not in values:
         lines.append("# --- Settings only some plugins have ---")
-        only = {"show_in_quiet_time": entry["show_in_quiet_time"]}
+        only = {"show_in_quiet_hours": entry["show_in_quiet_hours"]}
         lines += _settings(only, values, shown, plugin)
     text = "\n".join(lines) + "\n"
     _check_reads_back(text, {"id": plugin_id, "type": plugin.type} | values)
@@ -176,8 +176,8 @@ def suggested(plugin: Plugin) -> dict[str, Any]:
         "storage_mb": plugin.storage_mb,
         "storage_days": plugin.storage_days,
     }
-    if plugin.show_in_quiet_time is not None:
-        found["show_in_quiet_time"] = plugin.show_in_quiet_time
+    if plugin.show_in_quiet_hours is not None:
+        found["show_in_quiet_hours"] = plugin.show_in_quiet_hours
     return found
 
 
@@ -278,13 +278,13 @@ def _setting(
 
 
 def description(key: str, info: FieldInfo, plugin: Plugin | None = None) -> str:
-    """A setting's description. For ``show_in_quiet_time`` of a ``plugin`` that offers it,
+    """A setting's description. For ``show_in_quiet_hours`` of a ``plugin`` that offers it,
     also its default for that plugin and why."""
     text = info.description or key
-    if key == "show_in_quiet_time" and plugin and plugin.show_in_quiet_time is not None:
-        state = "on" if plugin.show_in_quiet_time else "off"
+    if key == "show_in_quiet_hours" and plugin and plugin.show_in_quiet_hours is not None:
+        state = "on" if plugin.show_in_quiet_hours else "off"
         text += f". For this plugin it is {state} unless you change it. "
-        text += plugin.show_in_quiet_time_reason
+        text += plugin.show_in_quiet_hours_reason
     return text
 
 

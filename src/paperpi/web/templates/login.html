@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Log in · PaperPi{% endblock %}
 {% from "_show_password.html" import password_field %}
-{% block head %}<script src="/static/password.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/password.js?v={{ version }}" defer></script>{% endblock %}
 {% block main %}
 <h1>Log in</h1>
 {% if problem %}<p class="problem">{{ problem }}</p>{% endif %}

@@ -2,14 +2,13 @@
 {% set logged_in = true %}
 {% set page = "library" %}
 {% block title %}Plugin Library · PaperPi{% endblock %}
-{% block head %}<script src="/static/library.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/library.js?v={{ version }}" defer></script>{% endblock %}
 {% block main_class %}wide{% endblock %}
 {% block main %}
 <h1>Plugin Library</h1>
 {% if problem %}<p class="problem">{{ problem }}</p>{% endif %}
-<p>Every plugin that comes with PaperPi. Add one and it joins the end of your list on
-<a href="/">Home</a>. You can add the same plugin more than once with different settings,
-for example the weather for two places.</p>
+<p>The plugins available for PaperPi are shown below. The same plugin can be added multiple
+times and configured differently, for example to show the weather in multiple locations.</p>
 {#- Needs JavaScript (library.js shows it). -#}
 <div class="search" hidden>
   <input type="search" id="search" placeholder="Search plugins" aria-label="Search plugins"
@@ -17,9 +16,8 @@ for example the weather for two places.</p>
   <span class="hint" id="search-count" aria-live="polite"></span>
 </div>
 {% if shown.values()|select|first %}
-<p class="hint">Each example picture is drawn at your screen's size with the plugin's
-sample data and default settings, so it doesn't show your own data. Black-and-white and gray
-screens show fewer shades than the example.</p>
+<p class="hint">Examples are shown at the configured screen size, with sample data
+provided by the plugin.</p>
 {% endif %}
 <ul class="library" id="library">
 {% for item in items %}

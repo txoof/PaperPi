@@ -29,7 +29,7 @@ It is possible to track multiple players by adding a plugin instance for each pl
 
 While actively playing, the plugin takes over the screen. When the player stops or is switched off, the other plugins are shown again. A paused song stays on the screen for `idle_timeout` a default of 15 seconds so a short pause doesn't change the screen. This is called an interrupt plugin; [Understanding Plugin Schedules](https://txoof.github.io/PaperPi/take-turns/) explains the levels.
 
-**Quiet time:** if you use a [schedule](https://txoof.github.io/PaperPi/schedule/), the music also appears in its quiet time. The setting `show_in_quiet_time` is on by default: when music starts playing, the screen should respond. Untick it on the settings page (or write `show_in_quiet_time = false`) to have the music wait until quiet time ends.
+**Quiet hours:** if you use a [schedule](https://txoof.github.io/PaperPi/schedule/), the music also appears in its quiet hours. The setting `show_in_quiet_hours` is on by default: when music starts playing, the screen should respond. Untick it on the settings page (or write `show_in_quiet_hours = false`) to have the music wait until quiet hours end.
 
 ## Layouts
 

@@ -194,11 +194,11 @@ def test_a_picture_before_the_first_section_is_the_plugins_preview():
     assert ".." not in intro.splitlines()[2]
 
 
-def test_only_music_plugin_pages_list_show_in_quiet_time():
+def test_only_music_plugin_pages_list_show_in_quiet_hours():
     types = plugins.available()
     music, _ = manual.plugin_page("lms_client", types, ROOT)
-    row = next(line for line in music.splitlines() if line.startswith("| `show_in_quiet_time`"))
+    row = next(line for line in music.splitlines() if line.startswith("| `show_in_quiet_hours`"))
     assert "| `true` |" in row and "When music starts playing" in row
     clock, _ = manual.plugin_page("basic_clock", types, ROOT)
-    assert "show_in_quiet_time" not in clock
-    assert "`show_in_quiet_time` is offered only by" in manual.settings_page()
+    assert "show_in_quiet_hours" not in clock
+    assert "`show_in_quiet_hours` is offered only by" in manual.settings_page()

@@ -56,7 +56,7 @@ def test_without_a_schedule_there_is_none():
         ("tue 07:00", ("normal", "tue 23:00")),
     ],
 )
-def test_quiet_time_past_midnight(when, expected):
+def test_quiet_hours_past_midnight(when, expected):
     assert at(parse(quiet("23:00", "07:00")).schedule, when) == expected
 
 
@@ -66,7 +66,7 @@ WEEKDAYS = '["mon", "tue", "wed", "thu", "fri"]'
 @pytest.mark.parametrize(
     ("when", "expected"),
     [
-        ("mon 06:00", ("quiet", "mon 06:30")),  # a window ends quiet time early
+        ("mon 06:00", ("quiet", "mon 06:30")),  # a window ends quiet hours early
         ("mon 06:30", ("window", "mon 07:45")),
         ("mon 07:45", ("window", "mon 21:00")),
         ("mon 21:00", ("quiet", "tue 06:30")),
@@ -75,7 +75,7 @@ WEEKDAYS = '["mon", "tue", "wed", "thu", "fri"]'
         ("sun 23:00", ("quiet", "mon 06:30")),
     ],
 )
-def test_a_window_wins_over_quiet_time(when, expected):
+def test_a_window_wins_over_quiet_hours(when, expected):
     loaded = parse(
         quiet("21:00", "09:00"),
         window("06:30", "07:45", days=WEEKDAYS),
@@ -189,7 +189,7 @@ def changing(name):
     return lambda t: f"{name}{t // 7 % 60:.0f}"
 
 
-def test_quiet_time_keeps_the_last_picture_and_ends_with_the_next_turn(tmp_path):
+def test_quiet_hours_keeps_the_last_picture_and_ends_with_the_next_turn(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=quiet("10:05", "12:00"))
     sim.plan(a=changing("a"), b=changing("b"))
     sim.run(until=2 * HOUR + 50)
@@ -209,14 +209,14 @@ def test_the_quiet_plugin_is_drawn_once(tmp_path):
     assert late == [(300, "b")]
 
 
-def test_the_quiet_plugin_is_shown_when_paperpi_starts_in_quiet_time(tmp_path):
+def test_the_quiet_plugin_is_shown_when_paperpi_starts_in_quiet_hours(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=quiet("09:00", "12:00", "b"))
     sim.plan(a=changing("a"), b=changing("b"))
     sim.run(until=HOUR)
     assert sim.shown[-1][0] == "b" and len(sim.writes) <= 2
 
 
-def test_after_the_splash_screen_quiet_time_shows_a_plugin(tmp_path):
+def test_after_the_splash_screen_quiet_hours_shows_a_plugin(tmp_path):
     schedule = quiet("09:00", "12:00")
     sim = sim_with(tmp_path, rotation("a"), schedule=schedule, display="splash_time = 60")
     sim.run(until=HOUR)
@@ -232,7 +232,7 @@ def test_an_alert_comes_through_and_the_quiet_picture_comes_back(tmp_path):
     assert late == ["alert:leak", "B"]
 
 
-def test_an_interrupt_without_the_setting_waits_for_the_end_of_quiet_time(tmp_path):
+def test_an_interrupt_without_the_setting_waits_for_the_end_of_quiet_hours(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), interrupt("m"), schedule=quiet("10:05", "11:00"))
     sim.plan(m=between(200, 5000, "SONG"))
     sim.run(until=HOUR + 100)
@@ -265,7 +265,7 @@ def test_a_failing_quiet_plugin_does_not_change_the_screen(tmp_path):
     assert [t for t, _ in sim.writes if t > 300] == []
 
 
-def test_the_fallback_clock_stands_still_in_quiet_time(tmp_path):
+def test_the_fallback_clock_stands_still_in_quiet_hours(tmp_path):
     sim = sim_with(tmp_path, interrupt("m"), schedule=quiet("10:05", "12:00"))
     sim.updates.plans["m"] = "nothing"
     sim.updates.plans["built-in-clock"] = changing("clock")
@@ -274,7 +274,7 @@ def test_the_fallback_clock_stands_still_in_quiet_time(tmp_path):
     assert len([t for t, _ in sim.writes if t >= 300]) <= 1
 
 
-def test_no_cleaning_in_quiet_time_but_at_the_first_write_after_it(tmp_path):
+def test_no_cleaning_in_quiet_hours_but_at_the_first_write_after_it(tmp_path):
     schedule = quiet("10:30", "14:00", "a")
     sim = sim_with(tmp_path, rotation("a"), rotation("b"), alert("leak"), schedule=schedule)
     sim.plan(leak=between(2 * HOUR, 2 * HOUR + 60, "alert:leak"))
@@ -293,7 +293,7 @@ def test_a_changed_plugin_is_shown_while_the_screen_rests(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["a", "built-in-clock"])
-def test_a_failed_write_in_quiet_time_is_tried_again(tmp_path, name):
+def test_a_failed_write_in_quiet_hours_is_tried_again(tmp_path, name):
     block = rotation("a", refresh=90000) if name == "a" else interrupt("m")
     sim = sim_with(tmp_path, block, schedule=quiet("09:00", "20:00"))
     sim.plan(m="nothing")
@@ -305,7 +305,7 @@ def test_a_failed_write_in_quiet_time_is_tried_again(tmp_path, name):
     assert len(sim.screen.fast) == 1
 
 
-# Music in quiet time: show_in_quiet_time, offered by lms_client (on by default). The fake
+# Music in quiet hours: show_in_quiet_hours, offered by lms_client (on by default). The fake
 # updates go by the block's id, so no player is needed.
 
 
@@ -314,7 +314,7 @@ def music(name="m", level=None, on=None):
     if level:
         lines += f'level = "{level}"\n'
     if on is not None:
-        lines += f"show_in_quiet_time = {str(on).lower()}\n"
+        lines += f"show_in_quiet_hours = {str(on).lower()}\n"
     return lines + "display_time = 100"
 
 
@@ -326,14 +326,14 @@ def late(sim, after=300):
     ("block", "expected"),
     [(music(), ["SONG", "A"]), (music(on=False), []), (interrupt("m"), [])],
 )
-def test_music_starting_in_quiet_time(tmp_path, block, expected):
+def test_music_starting_in_quiet_hours(tmp_path, block, expected):
     sim = sim_with(tmp_path, rotation("a"), block, schedule=quiet("10:05", "11:00"))
     sim.plan(m=between(1000, 1500, "SONG"))
     sim.run(until=HOUR - 1)
     assert [label for _, label in late(sim, 900)] == expected
 
 
-def test_the_next_song_is_drawn_in_quiet_time(tmp_path):
+def test_the_next_song_is_drawn_in_quiet_hours(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("10:05", "12:00"))
     sim.updates.plans["m"] = lambda t: "nothing" if t < 1000 else "ONE" if t < 1200 else "TWO"
     sim.run(until=1600)
@@ -355,21 +355,21 @@ def test_the_quiet_picture_comes_back_when_the_music_stops(tmp_path, named):
 
 
 @pytest.mark.parametrize(("on", "expected"), [(None, []), (False, ["A"])])
-def test_music_playing_when_quiet_time_starts(tmp_path, on, expected):
+def test_music_playing_when_quiet_hours_start(tmp_path, on, expected):
     sim = sim_with(tmp_path, rotation("a"), music(on=on), schedule=quiet("10:05", "12:00"))
     sim.plan(m=between(200, 5000, "SONG"))
     sim.run(until=HOUR)
     assert [label for _, label in late(sim)] == expected
 
 
-def test_no_cleaning_while_music_plays_in_quiet_time(tmp_path):
+def test_no_cleaning_while_music_plays_in_quiet_hours(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("09:00", "14:00"))
     sim.plan(m=between(2 * HOUR, 2 * HOUR + 60, "SONG"))
     sim.run(until=3 * HOUR)
     assert "SONG" in sim.shown and not [t for t in sim.screen.clears if t > 100]
 
 
-def test_an_alert_over_music_in_quiet_time(tmp_path):
+def test_an_alert_over_music_in_quiet_hours(tmp_path):
     blocks = (rotation("a"), music(), alert("leak"))
     sim = sim_with(tmp_path, *blocks, schedule=quiet("10:05", "12:00"))
     sim.plan(m=between(1000, 3000, "SONG"), leak=between(1500, 2000, "alert:leak"))
@@ -377,7 +377,7 @@ def test_an_alert_over_music_in_quiet_time(tmp_path):
     assert [label for _, label in late(sim, 1000)] == ["SONG", "alert:leak", "SONG"]
 
 
-def test_skipping_music_in_quiet_time(tmp_path):
+def test_skipping_music_in_quiet_hours(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("10:05", "12:00"))
     sim.plan(m=between(1000, 3000, "SONG"))
     sim.at(1500, sim.scheduler.skip)
@@ -386,7 +386,7 @@ def test_skipping_music_in_quiet_time(tmp_path):
     assert {p.id: p.status for p in sim.scheduler.summary.plugins}["m"] == "dismissed"
 
 
-def test_show_now_over_music_in_quiet_time(tmp_path):
+def test_show_now_over_music_in_quiet_hours(tmp_path):
     blocks = (rotation("a"), rotation("b"), music())
     sim = sim_with(tmp_path, *blocks, schedule=quiet("10:05", "12:00"))
     sim.plan(m=between(1000, 3000, "SONG"))
@@ -395,7 +395,7 @@ def test_show_now_over_music_in_quiet_time(tmp_path):
     assert [label for _, label in late(sim, 1000)] == ["SONG", "B", "SONG"]
 
 
-def test_music_goes_on_when_quiet_time_ends(tmp_path):
+def test_music_goes_on_when_quiet_hours_end(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("10:05", "10:30"))
     sim.plan(m=between(1000, 2500, "SONG"))
     sim.run(until=3000)
@@ -403,7 +403,7 @@ def test_music_goes_on_when_quiet_time_ends(tmp_path):
     assert late(sim, 1000)[-1][0] >= 2500
 
 
-def test_a_failed_write_of_a_song_in_quiet_time_is_tried_again(tmp_path):
+def test_a_failed_write_of_a_song_in_quiet_hours_is_tried_again(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), music(), schedule=quiet("10:05", "12:00"))
     sim.plan(m=between(1000, 3000, "SONG"))
     sim.at(900, setattr, sim.screen, "fail", True)
@@ -412,7 +412,7 @@ def test_a_failed_write_of_a_song_in_quiet_time_is_tried_again(tmp_path):
     assert sim.scheduler.summary.on_screen == "m"
 
 
-def test_only_the_music_player_with_it_on_is_shown_in_quiet_time(tmp_path):
+def test_only_the_music_player_with_it_on_is_shown_in_quiet_hours(tmp_path):
     blocks = (rotation("a"), music("m"), music("n", on=False))
     sim = sim_with(tmp_path, *blocks, schedule=quiet("10:05", "12:00"))
     sim.plan(m=between(1000, 2000, "ONE"), n=between(1000, 3000, "OTHER"))
@@ -421,7 +421,7 @@ def test_only_the_music_player_with_it_on_is_shown_in_quiet_time(tmp_path):
 
 
 @pytest.mark.parametrize(("first", "then"), [(None, False), (False, None)])
-def test_a_reload_switches_it_in_quiet_time(tmp_path, first, then):
+def test_a_reload_switches_it_in_quiet_hours(tmp_path, first, then):
     schedule = quiet("10:05", "12:00")
     sim = sim_with(tmp_path, rotation("a"), music(on=first), schedule=schedule)
     sim.plan(m=between(1000, 5000, "SONG"))
@@ -437,7 +437,7 @@ def test_a_reload_switches_it_in_quiet_time(tmp_path, first, then):
     [
         (music(level="rotation", on=True), "its level is rotation"),
         (music(level="alert", on=False), "alerts always appear"),
-        (interrupt("m") + "\nshow_in_quiet_time = false", "debugging doesn't offer it"),
+        (interrupt("m") + "\nshow_in_quiet_hours = false", "debugging doesn't offer it"),
         (music(level="rotation"), None),  # only the default: nothing to say
         (music(), None),
         (music(on=False), None),  # also without a schedule
@@ -445,7 +445,7 @@ def test_a_reload_switches_it_in_quiet_time(tmp_path, first, then):
 )
 def test_the_config_check_says_when_it_has_no_effect(block, why):
     loaded = make_config(block)
-    found = [p for p in loaded.problems if "show_in_quiet_time" in p.message]
+    found = [p for p in loaded.problems if "show_in_quiet_hours" in p.message]
     if why is None:
         assert not found
     else:
@@ -668,7 +668,7 @@ def test_an_ended_alert_goes_within_a_minute_when_nothing_answers(tmp_path):
     assert [t for t, _ in sim.writes if t > 2100] == [ended + 60]
 
 
-def test_unnamed_quiet_time_after_music_starts_with_a_new_picture(tmp_path):
+def test_unnamed_quiet_hours_after_music_starts_with_a_new_picture(tmp_path):
     before = window("10:10", "14:00", update_every=HOUR)
     schedule = before + quiet("14:00", "16:00")
     sim = abc(tmp_path, schedule, interrupt("m"), names="ab")
@@ -720,12 +720,12 @@ def test_a_new_picture_after_an_early_change_in_a_window(tmp_path, action, write
 
 
 def quiet_after_a_window():
-    """Quiet time from second 1800, after a window that does not show "b"."""
+    """Quiet hours from second 1800, after a window that does not show "b"."""
     before = window("10:10", "10:30", '["a"]', update_every=600)
     return before + quiet("10:30", "14:00", "b")
 
 
-def test_the_quiet_plugin_is_updated_once_before_quiet_time(tmp_path):
+def test_the_quiet_plugin_is_updated_once_before_quiet_hours(tmp_path):
     sim = abc(tmp_path, quiet_after_a_window(), music(), names="ab")
     sim.plan(m=between(3000, 3500, "SONG"))
     sim.run(until=4 * HOUR + 10)
@@ -737,7 +737,7 @@ def test_the_quiet_plugin_is_updated_once_before_quiet_time(tmp_path):
     assert len(fetched(sim, "m", 1800, 4 * HOUR)) > 100  # music that may be shown
 
 
-def test_music_until_after_quiet_time_started_gives_a_new_quiet_picture(tmp_path):
+def test_music_until_after_quiet_hours_started_gives_a_new_quiet_picture(tmp_path):
     sim = abc(tmp_path, quiet_after_a_window(), music(), names="ab")
     sim.plan(m=between(1500, 3000, "SONG"))
     sim.run(until=HOUR)
@@ -745,7 +745,7 @@ def test_music_until_after_quiet_time_started_gives_a_new_quiet_picture(tmp_path
     assert new > 3000 and sim.writes[-1] == (new, f"b{new:.0f}")
 
 
-def test_unnamed_quiet_time_updates_nothing_but_alerts(tmp_path):
+def test_unnamed_quiet_hours_updates_nothing_but_alerts(tmp_path):
     sim = abc(tmp_path, quiet("10:30", "14:00"), alert("leak"), names="ab")
     sim.plan(leak="nothing")
     sim.run(until=4 * HOUR - 100)
@@ -774,14 +774,14 @@ def test_music_held_back_is_not_checked_and_no_old_song_appears(tmp_path):
     assert "SONG" not in [x for t, x in sim.writes if t >= 300]
 
 
-def test_each_plugin_is_updated_once_when_paperpi_starts_in_quiet_time(tmp_path):
+def test_each_plugin_is_updated_once_when_paperpi_starts_in_quiet_hours(tmp_path):
     schedule = quiet("09:00", "14:00")
     sim = sim_with(tmp_path, rotation("a"), rotation("b"), interrupt("m"), schedule=schedule)
     sim.run(until=HOUR)
     assert [sim.updates.times(n) for n in "abm"] == [[1], [1], [1]]
 
 
-def test_in_quiet_time_reload_refresh_and_try_again_update_one_plugin(tmp_path):
+def test_in_quiet_hours_reload_refresh_and_try_again_update_one_plugin(tmp_path):
     schedule = quiet("09:00", "14:00")
     blocks = (rotation("a"), rotation("b"), rotation("c"))
     sim = sim_with(tmp_path, *blocks, schedule=schedule)
@@ -845,7 +845,7 @@ def test_without_a_name_the_plugin_shown_last_is_updated_once_more(tmp_path):
     assert late(sim) == [(301, "A*")] and quiet_fetches(sim) == [(301, "a")]
 
 
-def test_the_named_plugin_is_fetched_only_once_for_quiet_time(tmp_path):
+def test_the_named_plugin_is_fetched_only_once_for_quiet_hours(tmp_path):
     before = window("10:10", "10:30", '["a"]', update_every=600)
     sim = abc(tmp_path, before + noted("b", "10:30", "14:00"), names="ab")
     sim.run(until=4 * HOUR - 100)
@@ -883,7 +883,7 @@ def test_a_quiet_plugin_that_keeps_failing_leaves_the_screen(tmp_path):
 
 
 @pytest.mark.parametrize("on", [None, False])
-def test_music_playing_when_quiet_time_with_the_line_starts(tmp_path, on):
+def test_music_playing_when_quiet_hours_with_the_line_starts(tmp_path, on):
     sim = sim_with(tmp_path, rotation("a"), music(on=on), schedule=noted())
     sim.plan(m=between(200, 5000, "SONG"))
     sim.run(until=2 * HOUR - 1)
@@ -963,7 +963,7 @@ def test_a_reload_that_changes_the_quiet_plugin_draws_it_again(tmp_path):
     assert quiet_fetches(sim) == [(241, "b"), (1002, "b")]
 
 
-def test_the_line_says_when_a_window_ends_quiet_time(tmp_path, monkeypatch):
+def test_the_line_says_when_a_window_ends_quiet_hours(tmp_path, monkeypatch):
     texts = note_texts(monkeypatch)
     schedule = noted("a") + window("11:00", "11:30", '["a"]')
     sim = sim_with(tmp_path, rotation("a"), schedule=schedule)
@@ -973,13 +973,13 @@ def test_the_line_says_when_a_window_ends_quiet_time(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("named", [None, "b"])
-def test_starting_in_quiet_time_writes_only_the_picture_with_the_line(tmp_path, named):
+def test_starting_in_quiet_hours_writes_only_the_picture_with_the_line(tmp_path, named):
     sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted(named, "09:00"))
     sim.run(until=HOUR)
     assert sim.shown == ["B*" if named else "A*"] and len(quiet_fetches(sim)) == 1
 
 
-def test_when_quiet_time_ends_the_turns_go_on_without_the_line(tmp_path):
+def test_when_quiet_hours_end_the_turns_go_on_without_the_line(tmp_path):
     blocks = [rotation(name) for name in "abc"]
     sim = sim_with(tmp_path, *blocks, schedule=noted("b", end="10:30"))
     sim.run(until=HOUR)
@@ -1054,7 +1054,7 @@ def test_a_failing_quiet_update_is_seen_and_can_be_tried_again(tmp_path):
     assert sim.scheduler.summary.plugins[1].error is None
 
 
-def test_a_left_out_plugin_is_not_tried_again_for_quiet_time(tmp_path):
+def test_a_left_out_plugin_is_not_tried_again_for_quiet_hours(tmp_path):
     schedule = noted("b", "10:10", "14:00")
     sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=schedule)
     sim.plan(b=lambda t: "fail" if t < 1000 else "B")
@@ -1063,7 +1063,7 @@ def test_a_left_out_plugin_is_not_tried_again_for_quiet_time(tmp_path):
     assert sim.shown[-1] == "B*"
 
 
-def test_the_line_goes_at_once_when_quiet_time_ends_with_a_slow_update(tmp_path):
+def test_the_line_goes_at_once_when_quiet_hours_end_with_a_slow_update(tmp_path):
     schedule = noted("a", "10:10", "11:00") + window("11:00", "14:00", '["b"]', update_every=HOUR)
     sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=schedule)
     sim.plan(b=stamp("b"))
@@ -1074,7 +1074,7 @@ def test_the_line_goes_at_once_when_quiet_time_ends_with_a_slow_update(tmp_path)
     assert int(writes[0][1][1:]) < 700 and writes[1][1] == f"b{HOUR + 140}"
 
 
-def test_refresh_twice_in_quiet_time_updates_once(tmp_path):
+def test_refresh_twice_in_quiet_hours_updates_once(tmp_path):
     sim = sim_with(tmp_path, rotation("a"), rotation("b"), schedule=noted("b"))
     sim.clock.duration = lambda x: 20 if sim.clock.t > 900 else 1
     for moment in (1000, 1010):

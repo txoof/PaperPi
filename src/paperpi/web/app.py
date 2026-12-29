@@ -46,7 +46,7 @@ Address            What it does
                    screen in use or the previous one), ``/system/restart`` restarts
                    PaperPi when it runs as a service, and ``/system/stop`` stops
                    PaperPi until it is started again; ``/system/schedule`` Change
-                   schedule… (quiet time and the list of time windows; applies at once),
+                   schedule… (quiet hours and the list of time windows; applies at once),
                    ``/system/schedule/window/new`` adds a window,
                    ``/system/schedule/window/<i>`` changes and ``.../<i>/remove``
                    removes window i (counted from 0); ``/system/web/keep`` keeps new
@@ -118,7 +118,7 @@ _HERE = Path(__file__).parent
 #: Pages that work without a log-in (and everything in ``/static/``).
 _OPEN = ("/setup", "/login", "/login/picture")
 #: Addresses the browser may keep (the others are sent again each time).
-_KEPT = ("/static/", "/library/pictures/", "/screen/picture", "/login/picture")
+_KEPT = ("/library/pictures/", "/screen/picture", "/login/picture")
 #: A plugin's ID, sent as ``id`` in a form or in the address.
 _FormId = Annotated[str, Form(alias="id")]
 _QueryId = Annotated[str, Query(alias="id")]
@@ -210,7 +210,11 @@ def create_app(
             "form-action 'self'; base-uri 'none'"
         )
         response.headers["Referrer-Policy"] = "same-origin"
-        if not path.startswith(_KEPT):
+        if path.startswith("/static/"):
+            # Kept, but the browser asks each time whether it changed: else a page can get the
+            # old look after an update. (The pages also add ?v=<version> to the address.)
+            response.headers["Cache-Control"] = "no-cache"
+        elif not path.startswith(_KEPT):
             response.headers["Cache-Control"] = "no-store"
         return response
 

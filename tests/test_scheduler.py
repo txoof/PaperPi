@@ -80,7 +80,7 @@ class Labels:
         return Image.new("L", size, shade)
 
     def label(self, image):
-        """A picture with the strip of quiet time gets "*" (at the bottom), "^" (at the top)
+        """A picture with the strip of quiet hours gets "*" (at the bottom), "^" (at the top)
         or "<" (at the left, on a turned screen). The strip is black; no label is."""
         top, bottom = image.getpixel((0, 0)), image.getpixel((0, image.height - 1))
         shade, mark = (bottom, "^") if top == 0 else (top, "*" if bottom == 0 else "")

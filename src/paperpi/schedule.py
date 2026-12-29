@@ -4,9 +4,9 @@ The ``[schedule]`` part of the config file is optional. The rules, as in
 ``docs/specs/scheduling.md``:
 
 1. **Normally**, at any time not mentioned, PaperPi works as it does without a schedule.
-2. In **quiet time** (``[schedule.quiet]``) the screen rests.
+2. In **quiet hours** (``[schedule.quiet]``) the screen rests.
 3. A **window** (``[[schedule.window]]``) says which plugins take turns and how often the
-   screen changes. It wins over quiet time.
+   screen changes. It wins over quiet hours.
 
 :meth:`Schedule.at` says which of the three it is. Times are the Pi's local time, without a
 time zone, so a window from 07:00 starts at 07:00 in summer and in winter.
@@ -61,7 +61,7 @@ class _Span(BaseModel):
         return datetime.combine(day, self.start), datetime.combine(end, self.end)
 
 
-class QuietTime(_Span):
+class QuietHours(_Span):
     """The ``[schedule.quiet]`` part: every day, the screen rests between two times."""
 
     plugin: str | None = Field(
@@ -71,7 +71,7 @@ class QuietTime(_Span):
     )
     note: Literal["bottom", "top", "off"] = Field(
         "bottom",
-        description='Where the picture that stays up says when quiet time ends ("Sleeping until '
+        description='Where the picture that stays up says when quiet hours end ("Sleeping until '
         '07:00"): "bottom", "top" or "off"',
     )
 
@@ -133,11 +133,11 @@ class Period:
 
     kind: Literal["normal", "window", "quiet"] = "normal"
     start: datetime | None = None
-    """When the window or quiet time started."""
+    """When the window or quiet hours started."""
     end: datetime | None = None
     """When something else begins; ``None``: never."""
     window: Window | None = None
-    quiet: QuietTime | None = None
+    quiet: QuietHours | None = None
 
     @property
     def update_every(self) -> float | None:
@@ -172,13 +172,13 @@ NORMAL = Period()
 class Schedule:
     """The checked ``[schedule]`` part."""
 
-    quiet: QuietTime | None = None
+    quiet: QuietHours | None = None
     windows: tuple[Window, ...] = ()
 
     def at(self, now: datetime) -> Period:
         """What applies at the local time ``now``."""
         yesterday = now.date() - timedelta(days=1)
-        # A window or quiet time that started yesterday may still last. Eight days ahead: the
+        # A window or quiet hours from yesterday may still last. Eight days ahead: the
         # next window may be on the same day next week.
         days = [yesterday + timedelta(days=n) for n in range(9)]
         windows = [
