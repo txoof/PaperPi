@@ -78,7 +78,7 @@ If you edited `/etc/paperpi/paperpi.toml` by hand and it has a mistake, PaperPi 
 
 ## Asking for help
 
-Report a problem on GitHub with the [bug report form](https://github.com/txoof/PaperPi/issues/new?template=bug.yml). It asks for:
+Report a problem on GitHub with the [problem form](https://github.com/txoof/PaperPi/issues/new?template=bug.yml). It asks for:
 
 - **What happened:** what you did, what you expected, and what happened instead.
 - **PaperPi's version:** on **Screen & system**, under **This Pi** (or `paperpi --version` on the Pi).
@@ -86,3 +86,5 @@ Report a problem on GitHub with the [bug report form](https://github.com/txoof/P
 - **The log:** **Download log** on the Warnings page (in the **Full log** tab), or `journalctl -u paperpi -n 200 > paperpi-log.txt` on the Pi. Check the log for anything private before you post it, such as calendar addresses.
 
 For a small Waveshare screen that works badly, or not at all, use the [screen report form](https://github.com/txoof/PaperPi/issues/new?template=screen-report.yml) instead.
+
+To suggest something new, use the [idea form](https://github.com/txoof/PaperPi/issues/new?template=idea.yml).

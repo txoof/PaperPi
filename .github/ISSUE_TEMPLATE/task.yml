@@ -1,12 +1,12 @@
-name: Task
-description: A piece of planned work in a milestone
+name: Planned work (for maintainers)
+description: Work that is already agreed on. To report a problem or suggest something, use another form.
 body:
   - type: input
     id: area
     attributes:
       label: Area
-      description: Which folders this task may change (see the area map in CLAUDE.md).
-      placeholder: "core: src/paperpi/config/"
+      description: Which folders this task may change (see the [area map](https://github.com/txoof/PaperPi/blob/main/CONTRIBUTING.md#area-map)).
+      placeholder: "core: src/paperpi/config.py"
     validations:
       required: true
   - type: textarea

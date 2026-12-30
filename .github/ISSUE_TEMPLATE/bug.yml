@@ -1,5 +1,5 @@
-name: Bug report
-description: Something does not work as expected
+name: Problem
+description: Something does not work as you expected
 labels: [bug]
 body:
   - type: textarea
@@ -13,8 +13,10 @@ body:
     id: version
     attributes:
       label: PaperPi version
-      description: For the old version, write "v1" and the version number if you know it.
-      placeholder: "2.0.0 or v1 0.5.7"
+      description: >-
+        In the web interface: Screen & system, under This Pi. Or run "paperpi --version" on
+        the Pi. Leave it empty if you can't find it.
+      placeholder: "2.1.0"
   - type: input
     id: hardware
     attributes:
@@ -24,5 +26,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Paste any error messages or log lines.
+      description: >-
+        Paste any error messages or log lines, if you have them. Remove passwords, API keys and
+        private addresses first: everyone can read this.
       render: text

@@ -133,7 +133,7 @@ uv run pytest tests/test_all_plugins.py tests/test_images.py
 
 Once the plugin is in `src/paperpi/plugins/`, it is in the Plugin Library of every PaperPi run from that copy of the code. To try it on the screen: `uv run paperpi run` (see [Running from source](development.md)).
 
-To have it come with PaperPi, open a pull request on [GitHub](https://github.com/txoof/PaperPi). See [CLAUDE.md](https://github.com/txoof/PaperPi/blob/main/CLAUDE.md) for how the work is organised.
+To have it come with PaperPi, open a pull request on [GitHub](https://github.com/txoof/PaperPi). See [CONTRIBUTING.md](https://github.com/txoof/PaperPi/blob/main/CONTRIBUTING.md) for how to contribute.
 
 ## Examples to read
 

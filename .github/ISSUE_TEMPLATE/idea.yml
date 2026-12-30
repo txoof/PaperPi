@@ -1,0 +1,25 @@
+name: Idea
+description: Suggest something new, or a change to something PaperPi does now
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What would you like PaperPi to do? A few sentences are enough.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it would help
+      description: What are you trying to do, and what is missing or difficult now?
+  - type: dropdown
+    id: build
+    attributes:
+      label: Would you like to make it yourself?
+      description: It is fine to only suggest it.
+      options:
+        - "No, I only want to suggest it"
+        - "Yes"
+        - "Maybe, with some help"
