@@ -9,7 +9,7 @@ PaperPi needs Python 3.13, the version in Raspberry Pi OS "trixie", and two tool
 - [uv](https://docs.astral.sh/uv/) installs the right Python version and all the packages PaperPi needs, in a folder of its own (`.venv`).
 - [ruff](https://docs.astral.sh/ruff/) checks the code's style; uv installs it.
 
-On a Raspberry Pi, first install a C compiler and Python's header files, which are needed to build the library for the screen's data line (`spidev`):
+On Linux (also on a Raspberry Pi), first install a C compiler and Python's header files, which are needed to build the library for the screen's data line (`spidev`):
 
 ```bash
 sudo apt install gcc python3-dev
@@ -23,7 +23,9 @@ cd PaperPi
 uv sync
 ```
 
-On a computer that is not a Raspberry Pi, the libraries for the screen are left out, so PaperPi works with the virtual screen only: it saves pictures instead of showing them.
+On a computer without a screen, use the virtual screen: PaperPi saves pictures instead of showing them.
+
+PaperPi does not run on Windows itself, because it uses parts of Python that Windows does not have. Use WSL (Windows Subsystem for Linux, which runs Linux inside Windows) and follow the steps for Linux.
 
 The everyday commands:
 
@@ -170,4 +172,4 @@ GitHub builds the site for every pull request, and publishes it at <https://txoo
 
 ## How the work is organised
 
-Issues, pull requests and the rules for both are described in [CLAUDE.md](https://github.com/txoof/PaperPi/blob/main/CLAUDE.md).
+Issues, pull requests and the rules for both are described in [CONTRIBUTING.md](https://github.com/txoof/PaperPi/blob/main/CONTRIBUTING.md).

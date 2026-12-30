@@ -59,6 +59,14 @@ sudo paperpi-install update
 
 ![The Home page of PaperPi's web interface](docs/images/web/home-light.png)
 
+## Report a problem or suggest an idea
+
+You need a free GitHub account. Choose the form that fits; you don't need to know how PaperPi is built.
+
+- [Report a problem](https://github.com/txoof/PaperPi/issues/new?template=bug.yml): something does not work.
+- [Suggest an idea](https://github.com/txoof/PaperPi/issues/new?template=idea.yml): something new, or a change.
+- [Report on a screen](https://github.com/txoof/PaperPi/issues/new?template=screen-report.yml): how your Waveshare screen works, or a screen that is missing.
+
 ## Version 1 is no longer maintained
 
 This branch (`main`) holds PaperPi **version 2**, a rewrite from scratch. Version 1 gets no fixes, and version 2 does not read its config files. Its code stays on the [`v1` branch](https://github.com/txoof/PaperPi/tree/v1), with the last state marked by the tag [`v1-final`](https://github.com/txoof/PaperPi/tree/v1-final).
@@ -74,4 +82,4 @@ uv run paperpi render basic_clock   # draw a plugin to basic_clock.png, without 
 uv run paperpi new-plugin my_plugin # start a plugin of your own from the template
 ```
 
-More in the manual: [Running from source](https://txoof.github.io/PaperPi/development/), [Writing plugins](https://txoof.github.io/PaperPi/writing-plugins/). See [CLAUDE.md](CLAUDE.md) for how work is organized.
+More in the manual: [Running from source](https://txoof.github.io/PaperPi/development/), [Writing plugins](https://txoof.github.io/PaperPi/writing-plugins/). See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute.

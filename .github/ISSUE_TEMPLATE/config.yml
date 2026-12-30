@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting
+    url: https://txoof.github.io/PaperPi/troubleshooting/
+    about: Answers to common problems with the screen, the web interface and updates.
